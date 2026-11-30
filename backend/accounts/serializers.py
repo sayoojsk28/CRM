@@ -1,0 +1,381 @@
+
+from rest_framework import serializers
+from django.contrib.auth import authenticate, get_user_model
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from .models import Agency, Client, Membership, Role
+
+
+User = get_user_model()
+
+
+# -----------------------------
+# Agency Serializer
+# -----------------------------
+
+class AgencySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Agency
+        fields = "__all__"
+
+
+# -----------------------------
+# Client Serializer
+# -----------------------------
+
+class ClientSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Client
+        fields = "__all__"
+        read_only_fields = ["agency", "created_at"]
+
+
+# -----------------------------
+# Login Serializer
+# -----------------------------
+
+class LoginSerializer(serializers.Serializer):
+    username = serializers.CharField()
+    password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        username = attrs.get("username")
+        password = attrs.get("password")
+
+        user = authenticate(
+            username=username,
+            password=password
+        )
+
+        if not user:
+            raise serializers.ValidationError(
+                {"detail": "Invalid username or password."}
+            )
+
+        if not user.is_active:
+            raise serializers.ValidationError(
+                {"detail": "This account is inactive."}
+            )
+
+        memberships = list(
+            Membership.objects
+            .select_related("role", "agency", "client")
+            .filter(user=user)
+            .order_by("id")
+        )
+
+        if not memberships:
+            raise serializers.ValidationError(
+                {"detail": "No role or agency membership assigned to this account."}
+            )
+
+        roles = {m.role.name.strip().lower() for m in memberships}
+        agencies = {m.agency_id for m in memberships}
+
+        if len(roles) != 1 or len(agencies) != 1:
+            raise serializers.ValidationError(
+                {"detail": "Invalid membership configuration. Contact the administrator."}
+            )
+
+        membership = memberships[0]
+
+        clients = [
+            {
+                "id": m.client.id,
+                "name": m.client.name,
+            }
+            for m in memberships
+            if m.client
+        ]
+
+        refresh = RefreshToken.for_user(user)
+
+        attrs["response"] = {
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "role": membership.role.name,
+                "agency_id": membership.agency.id,
+                "agency_name": membership.agency.name,
+                "client_id": clients[0]["id"] if clients else None,
+                "clients": clients,
+            }
+        }
+
+        return attrs
+
+
+# -----------------------------
+# Admin User Management Serializer
+# -----------------------------
+
+class AdminUserSerializer(serializers.Serializer):
+
+    id = serializers.IntegerField(read_only=True)
+
+    full_name = serializers.CharField(
+        max_length=255,
+        required=True
+    )
+
+    username = serializers.CharField(max_length=150)
+
+    email = serializers.EmailField()
+
+    password = serializers.CharField(
+        write_only=True,
+        required=False,
+        min_length=8
+    )
+
+    role = serializers.ChoiceField(
+        choices=["Manager", "Client"]
+    )
+
+    client_ids = serializers.ListField(
+        child=serializers.IntegerField(),
+        allow_empty=False
+    )
+
+    is_active = serializers.BooleanField(default=True)
+
+    def validate_username(self, value):
+        queryset = User.objects.filter(username=value)
+
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+
+        if queryset.exists():
+            raise serializers.ValidationError(
+                "This username is already taken."
+            )
+
+        return value
+
+    def validate_email(self, value):
+        queryset = User.objects.filter(email__iexact=value)
+
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+
+        if queryset.exists():
+            raise serializers.ValidationError(
+                "This email is already registered."
+            )
+
+        return value
+
+    def validate(self, attrs):
+        if not self.instance and not attrs.get("password"):
+            raise serializers.ValidationError({
+                "password": "Password is required when creating a user."
+            })
+
+        role_name = attrs.get(
+            "role",
+            self.instance.memberships.first().role.name
+            if self.instance and self.instance.memberships.exists()
+            else None
+        )
+
+        client_ids = attrs.get(
+            "client_ids",
+            list(
+                self.instance.memberships
+                .filter(client__isnull=False)
+                .values_list("client_id", flat=True)
+            ) if self.instance else []
+        )
+
+        if role_name == "Client" and len(client_ids) != 1:
+            raise serializers.ValidationError({
+                "client_ids": "A Client account must have exactly one client workspace."
+            })
+
+        if role_name == "Manager" and not client_ids:
+            raise serializers.ValidationError({
+                "client_ids": "A Manager must be assigned to at least one client workspace."
+            })
+
+        request = self.context.get("request")
+
+        admin_membership = Membership.objects.filter(
+            user=request.user,
+            role__name__iexact="Admin",
+            client__isnull=True
+        ).select_related("agency").first()
+
+        if not admin_membership:
+            raise serializers.ValidationError(
+                "Admin agency membership not found."
+            )
+
+        agency = admin_membership.agency
+
+        clients = Client.objects.filter(
+            id__in=client_ids,
+            agency=agency
+        )
+
+        if clients.count() != len(set(client_ids)):
+            raise serializers.ValidationError({
+                "client_ids": "One or more selected clients are invalid."
+            })
+
+        attrs["_agency"] = agency
+        attrs["_clients"] = list(clients)
+
+        return attrs
+
+    def _save_memberships(self, user, role_name, agency, clients):
+        role = Role.objects.filter(
+            name__iexact=role_name
+        ).first()
+
+        if not role:
+            raise serializers.ValidationError({
+                "role": f"{role_name} role does not exist. Create it first."
+            })
+
+        Membership.objects.filter(user=user).delete()
+
+        if role_name == "Manager":
+            for client in clients:
+                Membership.objects.create(
+                    user=user,
+                    agency=agency,
+                    client=client,
+                    role=role
+                )
+
+        elif role_name == "Client":
+            Membership.objects.create(
+                user=user,
+                agency=agency,
+                client=clients[0],
+                role=role
+            )
+
+    def create(self, validated_data):
+        full_name = validated_data.pop("full_name")
+        password = validated_data.pop("password")
+
+        role_name = validated_data.pop("role")
+        clients = validated_data.pop("_clients")
+        agency = validated_data.pop("_agency")
+
+        validated_data.pop("client_ids", None)
+
+        name_parts = full_name.strip().split(maxsplit=1)
+
+        first_name = name_parts[0]
+        last_name = name_parts[1] if len(name_parts) > 1 else ""
+
+        user = User.objects.create_user(
+            username=validated_data["username"],
+            email=validated_data["email"],
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+            is_active=validated_data.get("is_active", True)
+        )
+
+        self._save_memberships(
+            user,
+            role_name,
+            agency,
+            clients
+        )
+
+        return user
+
+    def update(self, instance, validated_data):
+        full_name = validated_data.pop("full_name", None)
+        password = validated_data.pop("password", None)
+
+        role_name = validated_data.pop(
+            "role",
+            instance.memberships.first().role.name
+        )
+
+        clients = validated_data.pop(
+            "_clients",
+            list(
+                Client.objects.filter(
+                    memberships__user=instance
+                ).distinct()
+            )
+        )
+
+        agency = validated_data.pop(
+            "_agency",
+            instance.memberships.first().agency
+        )
+
+        validated_data.pop("client_ids", None)
+
+        if full_name is not None:
+            name_parts = full_name.strip().split(maxsplit=1)
+            instance.first_name = name_parts[0]
+            instance.last_name = (
+                name_parts[1] if len(name_parts) > 1 else ""
+            )
+
+        instance.username = validated_data.get(
+            "username", instance.username
+        )
+
+        instance.email = validated_data.get(
+            "email", instance.email
+        )
+
+        instance.is_active = validated_data.get(
+            "is_active", instance.is_active
+        )
+
+        if password:
+            instance.set_password(password)
+
+        instance.save()
+
+        self._save_memberships(
+            instance,
+            role_name,
+            agency,
+            clients
+        )
+
+        return instance
+
+    def to_representation(self, instance):
+        memberships = list(
+            instance.memberships.select_related(
+                "role", "client"
+            ).all()
+        )
+
+        clients = [
+            {
+                "id": membership.client.id,
+                "name": membership.client.name
+            }
+            for membership in memberships
+            if membership.client
+        ]
+
+        role = (
+            memberships[0].role.name
+            if memberships else None
+        )
+
+        return {
+            "id": instance.id,
+            "full_name": instance.get_full_name(),
+            "username": instance.username,
+            "email": instance.email,
+            "role": role,
+            "clients": clients,
+            "is_active": instance.is_active,
+        }
