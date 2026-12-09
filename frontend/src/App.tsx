@@ -23,6 +23,10 @@ import Badges from "@/pages/admin/others/ui-elements/badges";
 import Buttons from "@/pages/admin/others/ui-elements/buttons";
 import Images from "@/pages/admin/others/ui-elements/images";
 import Videos from "@/pages/admin/others/ui-elements/videos";
+import UsersPage from "@/pages/admin/users/UsersPage";
+import ClientWorkspacesPage from "@/pages/admin/users/ClientWorkspacesPage";
+import ManagerDashboard from "@/pages/manager/ManagerDashboard";
+import BrandProfilesPage from "./pages/manager/BrandProfilesPage";
 
 
 import "flatpickr/dist/flatpickr.css";
@@ -48,6 +52,11 @@ export default function App() {
         <Route element={<AppLayout />}>
 
           <Route path="/admin" element={<AdminDashboard />} />
+          <Route path="/admin/users" element={<UsersPage />} />
+          <Route
+            path="/admin/workspaces"
+            element={<ClientWorkspacesPage />}
+          />
 
           {/* Existing template pages */}
           <Route path="/profile" element={<ProfilePage />} />
@@ -69,10 +78,17 @@ export default function App() {
 
 
       {/* MANAGER PROTECTED ROUTES */}
-      <Route element={<ProtectedRoute allowedRoles={["Manager"]} />}>
-        {/* Manager routes will be added here */}
-      </Route>
-
+<Route element={<ProtectedRoute allowedRoles={["Manager"]} />}>
+  <Route element={<AppLayout />}>
+    <Route path="/manager" element={<ManagerDashboard />} />
+  </Route>
+  <Route element={<ProtectedRoute allowedRoles={["Manager"]} />}>
+  <Route element={<AppLayout />}>
+    <Route path="/manager" element={<ManagerDashboard />} />
+    <Route path="/manager/brand-profiles" element={<BrandProfilesPage />} />
+  </Route>
+</Route>
+</Route>
 
       {/* CLIENT PROTECTED ROUTES */}
       <Route element={<ProtectedRoute allowedRoles={["Client"]} />}>

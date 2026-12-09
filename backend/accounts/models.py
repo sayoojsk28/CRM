@@ -21,11 +21,11 @@ class Client(models.Model):
     )
     name = models.CharField(max_length=255)
     email = models.EmailField()
+    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.name
-
 
 class Role(models.Model):
     name = models.CharField(max_length=50, unique=True)
@@ -95,3 +95,78 @@ class Membership(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.role}"
+
+
+
+class BrandProfile(models.Model):
+    INDUSTRY_CHOICES = [
+        ("retail", "Retail"),
+        ("fashion", "Fashion"),
+        ("food", "Food & Beverage"),
+        ("healthcare", "Healthcare"),
+        ("education", "Education"),
+        ("technology", "Technology"),
+        ("real_estate", "Real Estate"),
+        ("other", "Other"),
+    ]
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE,
+        related_name="brand_profiles"
+    )
+
+    # Nullable temporarily to preserve existing shared profiles.
+    # New Manager profiles will always have an owner.
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="brand_profiles",
+        null=True,
+        blank=True
+    )
+
+    business_name = models.CharField(max_length=255)
+    industry = models.CharField(
+        max_length=50,
+        choices=INDUSTRY_CHOICES,
+        default="other"
+    )
+    website = models.URLField(blank=True)
+
+    description = models.TextField(blank=True)
+    logo = models.ImageField(
+        upload_to="brand_logos/",
+        blank=True,
+        null=True
+    )
+
+    brand_primary_color = models.CharField(max_length=7, blank=True)
+    brand_secondary_color = models.CharField(max_length=7, blank=True)
+
+    target_audience = models.TextField(blank=True)
+    target_age_group = models.CharField(max_length=100, blank=True)
+    target_location = models.CharField(max_length=255, blank=True)
+
+    business_goals = models.TextField(blank=True)
+    preferred_platforms = models.JSONField(default=list, blank=True)
+
+    contact_person = models.CharField(max_length=255, blank=True)
+    contact_email = models.EmailField(blank=True)
+    contact_phone = models.CharField(max_length=20, blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["client", "manager"],
+                name="unique_brand_profile_per_manager_workspace"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.business_name} - {self.client.name}"
+
+

@@ -3,7 +3,7 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Agency, Client, Membership, Role
+from .models import Agency, Client, Membership, Role, BrandProfile
 
 
 User = get_user_model()
@@ -24,10 +24,41 @@ class AgencySerializer(serializers.ModelSerializer):
 # -----------------------------
 
 class ClientSerializer(serializers.ModelSerializer):
+    managers = serializers.SerializerMethodField()
+
     class Meta:
         model = Client
-        fields = "__all__"
-        read_only_fields = ["agency", "created_at"]
+        fields = [
+            "id",
+            "agency",
+            "name",
+            "email",
+            "is_active",
+            "created_at",
+            "managers",
+        ]
+        read_only_fields = [
+            "id",
+            "agency",
+            "created_at",
+            "managers",
+        ]
+
+    def get_managers(self, obj):
+        memberships = Membership.objects.filter(
+            client=obj,
+            role__name__iexact="Manager",
+            user__is_active=True,
+        ).select_related("user")
+
+        return [
+            {
+                "id": membership.user.id,
+                "full_name": membership.user.get_full_name(),
+                "username": membership.user.username,
+            }
+            for membership in memberships
+        ]
 
 
 # -----------------------------
@@ -216,7 +247,8 @@ class AdminUserSerializer(serializers.Serializer):
 
         clients = Client.objects.filter(
             id__in=client_ids,
-            agency=agency
+            agency=agency,
+            is_active=True,
         )
 
         if clients.count() != len(set(client_ids)):
@@ -379,3 +411,42 @@ class AdminUserSerializer(serializers.Serializer):
             "clients": clients,
             "is_active": instance.is_active,
         }
+
+# -----------------------------
+# Brand Profile Serializer
+# -----------------------------
+
+
+class BrandProfileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BrandProfile
+        fields = [
+            "id",
+            "client",
+            "manager",
+            "business_name",
+            "industry",
+            "website",
+            "description",
+            "logo",
+            "brand_primary_color",
+            "brand_secondary_color",
+            "target_audience",
+            "target_age_group",
+            "target_location",
+            "business_goals",
+            "preferred_platforms",
+            "contact_person",
+            "contact_email",
+            "contact_phone",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "client",
+            "manager",
+            "created_at",
+            "updated_at",
+        ]

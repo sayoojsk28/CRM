@@ -4,10 +4,12 @@ from django.urls import path
 from .views import (
     AgencyDetailAPIView,
     ClientListCreateAPIView,
+    ClientDetailAPIView,
     LoginAPIView,
     AdminUserListCreateAPIView,
     AdminUserDetailAPIView,
     MyWorkspacesAPIView,
+    BrandProfileAPIView,
 )
 
 urlpatterns = [
@@ -44,5 +46,15 @@ urlpatterns = [
         "my-workspaces/",
         MyWorkspacesAPIView.as_view(),
         name="my-workspaces",
+    ),
+    path(
+    "clients/<int:pk>/",
+    ClientDetailAPIView.as_view(),
+    name="client-detail"
+    ),
+    path(
+    "clients/<int:client_id>/brand-profile/",
+    BrandProfileAPIView.as_view(),
+    name="brand-profile",
     ),
 ]

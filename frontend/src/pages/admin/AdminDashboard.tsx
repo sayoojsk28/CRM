@@ -1,4 +1,5 @@
 
+import { Link } from "react-router";
 import {
   UsersIcon,
   UserCircleIcon,
@@ -29,7 +30,7 @@ const adminOptions = [
     icon: UserCircleIcon,
     accent: "bg-violet-500",
     light: "bg-violet-50 text-violet-600",
-    path: "/admin/clients",
+    path: "/admin/workspaces",
   },
   {
     number: "03",
@@ -115,7 +116,7 @@ export default function AdminDashboard() {
         <div className="absolute -bottom-40 right-36 h-80 w-80 rounded-full border-[1px] border-white/[0.08]" />
 
         <div className="relative z-10 max-w-2xl">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-4 py-2 text-xs font-semibold tracking-widest text-blue-200">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.07] px-4 py-2 text-sm font-semibold tracking-widest text-blue-200">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
             CAMERIN INNOVATE
           </div>
@@ -126,16 +127,16 @@ export default function AdminDashboard() {
             <span className="text-blue-300">Your control centre.</span>
           </h1>
 
-          <p className="mt-5 max-w-xl text-sm leading-7 text-slate-300 sm:text-base">
+          <p className="mt-5 max-w-xl text-base leading-8 text-slate-300 sm:text-lg">
             Manage your clients, team, campaigns and social media operations
             through one unified workspace.
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-4 text-sm text-slate-300">
+          <div className="mt-8 flex flex-wrap items-center gap-4 text-base text-slate-300">
             <span className="rounded-lg bg-white/10 px-4 py-2">
               Administrator workspace
             </span>
-            <span>10 management modules</span>
+            <span className="text-sm">10 management modules</span>
           </div>
         </div>
       </section>
@@ -144,13 +145,13 @@ export default function AdminDashboard() {
       <section>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-violet-600">
+            <p className="text-sm font-bold uppercase tracking-[0.2em] text-violet-600">
               Workspace
             </p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
               Management modules
             </h2>
-            <p className="mt-2 text-sm text-slate-500">
+            <p className="mt-2 text-base text-slate-500">
               Everything you need to operate your agency.
             </p>
           </div>
@@ -167,8 +168,9 @@ export default function AdminDashboard() {
           const Icon = option.icon;
 
           return (
-            <div
+            <Link
               key={option.number}
+              to={option.path}
               className="group relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-slate-300 hover:shadow-xl"
             >
               <div className={`absolute left-0 top-0 h-full w-1 ${option.accent}`} />
@@ -183,16 +185,16 @@ export default function AdminDashboard() {
                 </span>
               </div>
 
-              <h3 className="mt-7 text-lg font-bold tracking-tight text-slate-900">
+              <h3 className="mt-7 text-xl font-bold tracking-tight text-slate-900">
                 {option.title}
               </h3>
 
-              <p className="mt-2 min-h-[48px] text-sm leading-6 text-slate-500">
+              <p className="mt-2 min-h-[56px] text-base leading-7 text-slate-500">
                 {option.description}
               </p>
 
               <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <span className="text-sm font-semibold uppercase tracking-wider text-slate-400">
                   Management module
                 </span>
 
@@ -200,12 +202,12 @@ export default function AdminDashboard() {
                   →
                 </span>
               </div>
-            </div>
+            </Link>
           );
         })}
       </section>
 
-      <footer className="pb-5 text-center text-xs text-slate-400">
+      <footer className="pb-5 text-center text-sm text-slate-400">
         CAMERIN INNOVATE · ADMINISTRATION
       </footer>
     </div>
