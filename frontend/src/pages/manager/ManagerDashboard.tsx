@@ -54,18 +54,30 @@ const managerOptions = [
     light: "bg-orange-50 text-orange-600",
     path: "/manager/campaigns",
   },
+ 
+{
+  number: "05",
+  title: "Create Post",
+  description: "Create, edit and manage social media posts for your workspaces.",
+  icon: TableIcon,
+  accent: "bg-indigo-500",
+  light: "bg-indigo-50 text-indigo-600",
+  path: "/manager/create-post",
+},
+
+{
+  number: "06",
+  title: "View Posts",
+  description: "View, edit and delete posts across your workspaces.",
+  icon: TableIcon,
+  accent: "bg-emerald-500",
+  light: "bg-emerald-50 text-emerald-600",
+  path: "/manager/posts",
+},
+
+
   {
-    number: "05",
-    title: "Content Planning",
-    description:
-      "Plan social media content, captions, creatives and platform-specific posts.",
-    icon: TableIcon,
-    accent: "bg-indigo-500",
-    light: "bg-indigo-50 text-indigo-600",
-    path: "/manager/content",
-  },
-  {
-    number: "06",
+    number: "07",
     title: "Content Calendar",
     description:
       "Organise upcoming posts and track the content schedule across platforms.",
@@ -75,7 +87,7 @@ const managerOptions = [
     path: "/manager/calendar",
   },
   {
-    number: "07",
+    number: "08",
     title: "Task Management",
     description:
       "Create tasks, assign responsibilities and monitor work progress.",
@@ -85,7 +97,7 @@ const managerOptions = [
     path: "/manager/tasks",
   },
   {
-    number: "08",
+    number: "09",
     title: "Content Approval",
     description:
       "Review client feedback, manage revisions and track content approvals.",
@@ -95,7 +107,7 @@ const managerOptions = [
     path: "/manager/approvals",
   },
   {
-    number: "09",
+    number: "10",
     title: "Publishing Management",
     description:
       "Manage scheduled posts and monitor publishing status and failures.",
@@ -105,7 +117,7 @@ const managerOptions = [
     path: "/manager/publishing",
   },
   {
-    number: "10",
+    number: "11",
     title: "Reports & Analytics",
     description:
       "Track campaign performance, social media engagement and client results.",

@@ -1,0 +1,438 @@
+
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useNavigate, useParams } from "react-router";
+
+import {
+  getMyWorkspaces,
+  getSocialMediaAccounts,
+  getPosts,
+  createPost,
+  updatePost,
+  type ClientWorkspace,
+  type SocialMediaAccount,
+  type Post,
+  type PostPayload,
+} from "@/services/userService";
+
+type Platform = "instagram" | "facebook";
+
+export default function CreatePost() {
+  const navigate = useNavigate();
+  const { clientId, postId } = useParams();
+
+  const isEditMode = Boolean(clientId && postId);
+
+  const [workspaces, setWorkspaces] = useState<ClientWorkspace[]>([]);
+  const [selectedWorkspace, setSelectedWorkspace] = useState("");
+
+  const [socialAccounts, setSocialAccounts] = useState<SocialMediaAccount[]>([]);
+  const [selectedAccounts, setSelectedAccounts] = useState<number[]>([]);
+
+  const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [content, setContent] = useState("");
+  const [hashtags, setHashtags] = useState("");
+  const [media, setMedia] = useState<File | null>(null);
+  const [existingPost, setExistingPost] = useState<Post | null>(null);
+
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  // Load manager workspaces
+  useEffect(() => {
+    async function loadWorkspaces() {
+      try {
+        setLoading(true);
+        const data = await getMyWorkspaces();
+
+        setWorkspaces(data);
+
+        if (isEditMode && clientId) {
+          const workspaceExists = data.some(
+            (workspace) => workspace.id === Number(clientId)
+          );
+
+          if (!workspaceExists) {
+            throw new Error("You do not have access to this workspace.");
+          }
+
+          setSelectedWorkspace(clientId);
+        } else if (data.length > 0) {
+          setSelectedWorkspace(String(data[0].id));
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Unable to load workspaces."
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadWorkspaces();
+  }, [clientId, isEditMode]);
+
+  // Load social accounts whenever workspace changes
+  useEffect(() => {
+    async function loadAccounts() {
+      if (!selectedWorkspace) {
+        setSocialAccounts([]);
+        return;
+      }
+
+      try {
+        const data = await getSocialMediaAccounts(
+          Number(selectedWorkspace)
+        );
+
+        setSocialAccounts(data.filter((account) => account.is_active));
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load social media accounts."
+        );
+      }
+    }
+
+    loadAccounts();
+  }, [selectedWorkspace]);
+
+  // Load existing post in edit mode
+  useEffect(() => {
+    async function loadPost() {
+      if (!isEditMode || !clientId || !postId) return;
+
+      try {
+        setLoading(true);
+
+        const posts = await getPosts(Number(clientId));
+        const post = posts.find((item) => item.id === Number(postId));
+
+        if (!post) {
+          throw new Error("Post not found.");
+        }
+
+        setExistingPost(post);
+        setContent(post.content);
+        setHashtags(post.hashtags);
+        setPlatforms(post.platforms);
+        setSelectedAccounts(post.social_accounts);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Unable to load post."
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadPost();
+  }, [clientId, postId, isEditMode]);
+
+  const availableAccounts = useMemo(() => {
+    if (platforms.length === 0) return socialAccounts;
+
+    return socialAccounts.filter((account) =>
+      platforms.includes(account.platform)
+    );
+  }, [socialAccounts, platforms]);
+
+  function handlePlatformChange(platform: Platform) {
+    setPlatforms((current) => {
+      const updated = current.includes(platform)
+        ? current.filter((item) => item !== platform)
+        : [...current, platform];
+
+      // Remove selected accounts that no longer match selected platforms
+      setSelectedAccounts((accountIds) =>
+        accountIds.filter((id) => {
+          const account = socialAccounts.find((item) => item.id === id);
+          return account ? updated.includes(account.platform) : false;
+        })
+      );
+
+      return updated;
+    });
+  }
+
+  function handleAccountChange(accountId: number) {
+    setSelectedAccounts((current) =>
+      current.includes(accountId)
+        ? current.filter((id) => id !== accountId)
+        : [...current, accountId]
+    );
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    setError("");
+    setSuccess("");
+
+    if (!selectedWorkspace) {
+      setError("Please select a workspace.");
+      return;
+    }
+
+    if (platforms.length === 0) {
+      setError("Please select at least one platform.");
+      return;
+    }
+
+    if (selectedAccounts.length === 0) {
+      setError("Please select at least one social media account.");
+      return;
+    }
+
+    if (!content.trim()) {
+      setError("Please enter the post caption.");
+      return;
+    }
+
+    const payload: PostPayload = {
+      social_accounts: selectedAccounts,
+      content: content.trim(),
+      hashtags: hashtags.trim(),
+      platforms,
+      status: "draft",
+      ...(media ? { media } : {}),
+    };
+
+    try {
+      setSubmitting(true);
+
+      if (isEditMode && postId) {
+        await updatePost(
+          Number(selectedWorkspace),
+          Number(postId),
+          payload
+        );
+        setSuccess("Post updated successfully.");
+      } else {
+        await createPost(Number(selectedWorkspace), payload);
+        setSuccess("Post created successfully.");
+      }
+
+      navigate("/manager/posts");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to save post."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (loading) {
+    return <div className="p-6">Loading...</div>;
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white">
+          {isEditMode ? "Edit Post" : "Create Post"}
+        </h1>
+        <p className="mt-1 text-sm text-gray-500">
+          Create and manage social media content for your workspace.
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+          {success}
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSubmit}
+        className="space-y-6 rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]"
+      >
+        {/* Workspace */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Workspace
+          </label>
+
+          <select
+            value={selectedWorkspace}
+            onChange={(event) => {
+              setSelectedWorkspace(event.target.value);
+              setSelectedAccounts([]);
+            }}
+            disabled={isEditMode}
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+          >
+            <option value="">Select workspace</option>
+            {workspaces.map((workspace: ClientWorkspace) => (
+              <option key={workspace.id} value={workspace.id}>
+                {workspace.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Platforms */}
+        <div>
+          <label className="mb-3 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Platforms
+          </label>
+
+          <div className="flex flex-wrap gap-6">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={platforms.includes("instagram")}
+                onChange={() => handlePlatformChange("instagram")}
+              />
+              Instagram
+            </label>
+
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={platforms.includes("facebook")}
+                onChange={() => handlePlatformChange("facebook")}
+              />
+              Facebook
+            </label>
+          </div>
+        </div>
+
+        {/* Social Accounts */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Social Media Accounts
+          </label>
+
+          {availableAccounts.length === 0 ? (
+            <p className="text-sm text-gray-500">
+              No active accounts available for the selected platforms.
+            </p>
+          ) : (
+            <div className="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+              {availableAccounts.map((account) => (
+                <label
+                  key={account.id}
+                  className="flex items-center gap-3 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedAccounts.includes(account.id)}
+                    onChange={() => handleAccountChange(account.id)}
+                  />
+                  <span>
+                    {account.account_name} ({account.platform})
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Caption */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Caption / Content
+          </label>
+
+          <textarea
+            rows={6}
+            value={content}
+            onChange={(event) => setContent(event.target.value)}
+            placeholder="Write your post caption..."
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+          />
+        </div>
+
+        {/* Hashtags */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Hashtags
+          </label>
+
+          <textarea
+            rows={2}
+            value={hashtags}
+            onChange={(event) => setHashtags(event.target.value)}
+            placeholder="#BrandName #NewCollection"
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+          />
+        </div>
+
+        {/* Media Upload */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Upload Image / Video
+          </label>
+
+          <input
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.mp4,.mov"
+            onChange={(event) =>
+              setMedia(event.target.files?.[0] ?? null)
+            }
+            className="block w-full text-sm text-gray-600"
+          />
+
+          {media && (
+            <p className="mt-2 text-sm text-gray-500">
+              Selected file: {media.name}
+            </p>
+          )}
+
+          {!media && existingPost?.media && (
+            <p className="mt-2 text-sm text-gray-500">
+              Existing media will be retained unless you upload a new file.
+            </p>
+          )}
+        </div>
+
+        {/* Status */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Status
+          </label>
+
+          <input
+            type="text"
+            value="Draft"
+            readOnly
+            className="w-full rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-800"
+          />
+        </div>
+
+        {/* Actions */}
+        <div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-5 dark:border-gray-700">
+          <button
+            type="button"
+            onClick={() => navigate("/manager")}
+            className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50"
+          >
+            {submitting
+              ? "Saving..."
+              : isEditMode
+                ? "Update Post"
+                : "Create Post"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -10,6 +10,10 @@ from .views import (
     AdminUserDetailAPIView,
     MyWorkspacesAPIView,
     BrandProfileAPIView,
+    ManagerSocialMediaAccountAPIView,
+    ManagerSocialMediaAccountDetailAPIView,
+    ManagerPostListCreateAPIView,
+    ManagerPostDetailAPIView,
 )
 
 urlpatterns = [
@@ -57,4 +61,26 @@ urlpatterns = [
     BrandProfileAPIView.as_view(),
     name="brand-profile",
     ),
-]
+    path(
+    "clients/<int:client_id>/social-accounts/",
+    ManagerSocialMediaAccountAPIView.as_view(),
+    name="social-account-list-create"
+    ),
+    path(
+    "clients/<int:client_id>/social-accounts/<int:account_id>/",
+    ManagerSocialMediaAccountDetailAPIView.as_view(),
+    name="social-account-detail"
+    ),
+    path(
+    "clients/<int:client_id>/posts/",
+    ManagerPostListCreateAPIView.as_view(),
+    name="manager-post-list-create"
+    ),
+
+    path(
+    "clients/<int:client_id>/posts/<int:post_id>/",
+    ManagerPostDetailAPIView.as_view(),
+    name="manager-post-detail"
+    ),
+
+]  

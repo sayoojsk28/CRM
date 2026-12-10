@@ -3,7 +3,7 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Agency, Client, Membership, Role, BrandProfile
+from .models import Agency, Client, Membership, Role, BrandProfile ,SocialMediaAccount,Post
 
 
 User = get_user_model()
@@ -450,3 +450,170 @@ class BrandProfileSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+class SocialMediaAccountSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SocialMediaAccount
+        fields = [
+            "id",
+            "client",
+            "manager",
+            "platform",
+            "account_name",
+            "username",
+            "profile_url",
+            "account_id",
+            "is_active",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "client",
+            "manager",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class PostSerializer(serializers.ModelSerializer):
+
+    social_accounts = serializers.PrimaryKeyRelatedField(
+        many=True,
+        queryset=SocialMediaAccount.objects.all(),
+        required=False
+    )
+
+    platforms = serializers.ListField(
+        child=serializers.ChoiceField(
+            choices=["instagram", "facebook"]
+        ),
+        allow_empty=False,
+        required=True
+    )
+
+    media = serializers.FileField(
+    required=False,
+    allow_null=True
+    )
+
+    class Meta:
+        model = Post
+        fields = [
+            "id",
+            "client",
+            "manager",
+            "social_accounts",
+            "content",
+            "hashtags",
+            "media",
+            "platforms",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "client",
+            "manager",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_media(self, value):
+        if not value:
+            return value
+
+        allowed_extensions = [
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            ".mp4",
+            ".mov",
+        ]
+
+        import os
+
+        extension = os.path.splitext(value.name)[1].lower()
+
+        if extension not in allowed_extensions:
+            raise serializers.ValidationError(
+                "Only JPG, JPEG, PNG, WEBP, MP4 and MOV files are allowed."
+            )
+
+        return value
+
+    def validate_platforms(self, value):
+        allowed_platforms = ["instagram", "facebook"]
+
+        if not isinstance(value, list):
+            raise serializers.ValidationError(
+                "Platforms must be a list."
+            )
+
+        if not value:
+            raise serializers.ValidationError(
+                "Select at least one platform."
+            )
+
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError(
+                "Duplicate platforms are not allowed."
+            )
+
+        invalid = [
+            platform for platform in value
+            if platform not in allowed_platforms
+        ]
+
+        if invalid:
+            raise serializers.ValidationError(
+                "Only Instagram and Facebook are supported."
+            )
+
+        return value
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+
+        if not request:
+            return attrs
+
+        client = self.context.get("client")
+
+        if not client:
+            raise serializers.ValidationError(
+                "Client workspace context is required."
+            )
+
+        social_accounts = attrs.get("social_accounts", [])
+
+        for account in social_accounts:
+            if (
+                account.client_id != client.id
+                or account.manager_id != request.user.id
+            ):
+                raise serializers.ValidationError({
+                    "social_accounts":
+                    "You can only select your own social accounts "
+                    "from this workspace."
+                })
+
+            if not account.is_active:
+                raise serializers.ValidationError({
+                    "social_accounts":
+                    "Inactive social accounts cannot be selected."
+                })
+
+        for account in social_accounts:
+            if account.platform not in attrs.get("platforms", []):
+                raise serializers.ValidationError({
+                    "social_accounts":
+                    "Selected account platform must be included "
+                    "in the selected platforms."
+                })
+
+        return attrs
+

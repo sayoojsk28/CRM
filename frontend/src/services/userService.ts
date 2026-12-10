@@ -270,3 +270,232 @@ export async function updateBrandProfile(
   );
   return handleResponse<BrandProfile>(response);
 }
+
+
+// Social Media Accounts
+
+export interface SocialMediaAccount {
+  id: number;
+  client: number;
+  manager: number;
+  platform: "instagram" | "facebook";
+  account_name: string;
+  username: string;
+  profile_url: string;
+  account_id: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SocialMediaAccountPayload {
+  platform: "instagram" | "facebook";
+  account_name: string;
+  username: string;
+  profile_url: string;
+  account_id: string;
+  is_active: boolean;
+}
+
+// Get manager's social media accounts for a workspace
+export async function getSocialMediaAccounts(
+  clientId: number
+): Promise<SocialMediaAccount[]> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/social-accounts/`,
+    {
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return handleResponse<SocialMediaAccount[]>(response);
+}
+
+// Create social media account
+export async function createSocialMediaAccount(
+  clientId: number,
+  payload: SocialMediaAccountPayload
+): Promise<SocialMediaAccount> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/social-accounts/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    }
+  );
+
+  return handleResponse<SocialMediaAccount>(response);
+}
+
+// Update social media account
+export async function updateSocialMediaAccount(
+  clientId: number,
+  accountId: number,
+  payload: Partial<SocialMediaAccountPayload>
+): Promise<SocialMediaAccount> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/social-accounts/${accountId}/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    }
+  );
+
+  return handleResponse<SocialMediaAccount>(response);
+}
+
+// Delete social media account
+export async function deleteSocialMediaAccount(
+  clientId: number,
+  accountId: number
+): Promise<void> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/social-accounts/${accountId}/`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  if (!response.ok) {
+    await handleResponse<unknown>(response);
+  }
+}
+
+
+// Post Management
+
+export interface Post {
+  id: number;
+  client: number;
+  manager: number;
+  social_accounts: number[];
+  content: string;
+  hashtags: string;
+  media: string | null;
+  platforms: ("instagram" | "facebook")[];
+  status: "draft" | "pending_approval" | "approved";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PostPayload {
+  social_accounts: number[];
+  content: string;
+  hashtags: string;
+  media?: File | null;
+  platforms: ("instagram" | "facebook")[];
+  status: "draft" | "pending_approval" | "approved";
+}
+
+// Multipart headers for image/video uploads
+function getMultipartHeaders(): HeadersInit {
+  const token = localStorage.getItem("accessToken");
+
+  if (!token) {
+    throw new Error("Please login again.");
+  }
+
+  return {
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+function createPostFormData(payload: Partial<PostPayload>): FormData {
+  const formData = new FormData();
+
+  if (payload.social_accounts !== undefined) {
+    payload.social_accounts.forEach((id) => {
+      formData.append("social_accounts", String(id));
+    });
+  }
+
+  if (payload.content !== undefined) {
+    formData.append("content", payload.content);
+  }
+
+  if (payload.hashtags !== undefined) {
+    formData.append("hashtags", payload.hashtags);
+  }
+
+  if (payload.media instanceof File) {
+    formData.append("media", payload.media);
+  }
+
+  if (payload.platforms !== undefined) {
+    payload.platforms.forEach((platform) => {
+      formData.append("platforms", platform);
+    });
+  }
+
+  if (payload.status !== undefined) {
+    formData.append("status", payload.status);
+  }
+
+  return formData;
+}
+
+// Get all posts for a workspace
+export async function getPosts(clientId: number): Promise<Post[]> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/posts/`,
+    { headers: getAuthHeaders() }
+  );
+
+  return handleResponse<Post[]>(response);
+}
+
+// Create post
+export async function createPost(
+  clientId: number,
+  payload: PostPayload
+): Promise<Post> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/posts/`,
+    {
+      method: "POST",
+      headers: getMultipartHeaders(),
+      body: createPostFormData(payload),
+    }
+  );
+
+  return handleResponse<Post>(response);
+}
+
+// Update post
+export async function updatePost(
+  clientId: number,
+  postId: number,
+  payload: Partial<PostPayload>
+): Promise<Post> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/posts/${postId}/`,
+    {
+      method: "PATCH",
+      headers: getMultipartHeaders(),
+      body: createPostFormData(payload),
+    }
+  );
+
+  return handleResponse<Post>(response);
+}
+
+// Delete post
+export async function deletePost(
+  clientId: number,
+  postId: number
+): Promise<void> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/posts/${postId}/`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  if (!response.ok) {
+    await handleResponse<unknown>(response);
+  }
+}

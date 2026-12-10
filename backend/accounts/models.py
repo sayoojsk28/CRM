@@ -170,3 +170,107 @@ class BrandProfile(models.Model):
         return f"{self.business_name} - {self.client.name}"
 
 
+class SocialMediaAccount(models.Model):
+
+    PLATFORM_CHOICES = [
+        ("instagram", "Instagram"),
+        ("facebook", "Facebook"),
+     ]
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE,
+        related_name="social_media_accounts"
+    )
+
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="social_media_accounts"
+    )
+
+    platform = models.CharField(
+        max_length=20,
+        choices=PLATFORM_CHOICES
+    )
+
+    account_name = models.CharField(max_length=255)
+    username = models.CharField(max_length=255)
+    profile_url = models.URLField(blank=True)
+    account_id = models.CharField(max_length=255, blank=True)
+
+    is_active = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.account_name} ({self.platform})"
+
+
+class Post(models.Model):
+
+    STATUS_CHOICES = [
+        ("draft", "Draft"),
+        ("pending_approval", "Pending Approval"),
+        ("approved", "Approved"),
+    ]
+
+    PLATFORM_CHOICES = [
+        ("instagram", "Instagram"),
+        ("facebook", "Facebook"),
+    ]
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE,
+        related_name="posts"
+    )
+
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="posts"
+    )
+
+    # # NULL means this is a standalone post.
+    # # Campaign relationship can be added later.
+    # campaign = models.ForeignKey(
+    #     "Campaign",
+    #     on_delete=models.SET_NULL,
+    #     null=True,
+    #     blank=True,
+    #     related_name="posts"
+    # )
+
+    social_accounts = models.ManyToManyField(
+        SocialMediaAccount,
+        related_name="posts",
+        blank=True
+    )
+
+    content = models.TextField()
+
+    hashtags = models.TextField(blank=True)
+
+    media = models.FileField(
+        upload_to="post_media/",
+        blank=True,
+        null=True
+    )
+
+    platforms = models.JSONField(default=list, blank=True)
+
+    status = models.CharField(
+        max_length=30,
+        choices=STATUS_CHOICES,
+        default="draft"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Post - {self.client.name} - {self.manager}"
+
+

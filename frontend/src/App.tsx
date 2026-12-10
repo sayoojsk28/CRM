@@ -6,7 +6,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 
 import HomePage from "@/pages/HomePage";
 import LoginPage from "./pages/LoginPage";
-import AdminDashboard from "@/pages/admin/AdminDashboard";
+import AdminDashboard from "./pages/admin/AdminDashboard";
 
 import CalendarPage from "@/pages/admin/main/calendar";
 import FormElementsPage from "@/pages/admin/main/forms/form-elements";
@@ -14,7 +14,7 @@ import { BlankPage, Error404Page } from "@/pages/admin/main/pages";
 import ProfilePage from "@/pages/admin/main/profile";
 import BasicTablesPage from "@/pages/admin/main/tables/basic-tables";
 
-import { AuthLayout, SignInPage, SignUpPage } from "@/pages/admin/others/auth";
+import { AuthLayout, SignUpPage } from "@/pages/admin/others/auth";
 import BarChartPage from "@/pages/admin/others/charts/bar-chart";
 import LineChartPage from "@/pages/admin/others/charts/line-chart";
 import Alerts from "@/pages/admin/others/ui-elements/alerts";
@@ -23,34 +23,35 @@ import Badges from "@/pages/admin/others/ui-elements/badges";
 import Buttons from "@/pages/admin/others/ui-elements/buttons";
 import Images from "@/pages/admin/others/ui-elements/images";
 import Videos from "@/pages/admin/others/ui-elements/videos";
+
 import UsersPage from "@/pages/admin/users/UsersPage";
 import ClientWorkspacesPage from "@/pages/admin/users/ClientWorkspacesPage";
+
 import ManagerDashboard from "@/pages/manager/ManagerDashboard";
 import BrandProfilesPage from "./pages/manager/BrandProfilesPage";
-
+import SocialMediaAccountsPage from "./pages/manager/SocialMediaAccountsPage";
+import ManagerWorkspacesPage from "./pages/manager/ManagerWorkspacesPage";
+import CreatePost from "./pages/manager/CreatePost";
+import ViewPosts from "./pages/manager/ViewPosts";
+import ViewSelectedPost from "./pages/manager/ViewSelectedPost";
 
 import "flatpickr/dist/flatpickr.css";
 
 export default function App() {
   return (
     <Routes>
-
       {/* PUBLIC ROUTES */}
       <Route path="/" element={<HomePage />} />
-
       <Route path="/login" element={<LoginPage />} />
 
-      {/* LOGIN ROUTE - Existing template login page for now */}
+      {/* AUTH ROUTES */}
       <Route element={<AuthLayout />}>
-        
         <Route path="/signup" element={<SignUpPage />} />
       </Route>
-
 
       {/* ADMIN PROTECTED ROUTES */}
       <Route element={<ProtectedRoute allowedRoles={["Admin"]} />}>
         <Route element={<AppLayout />}>
-
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/admin/users" element={<UsersPage />} />
           <Route
@@ -72,34 +73,49 @@ export default function App() {
           <Route path="/videos" element={<Videos />} />
           <Route path="/line-chart" element={<LineChartPage />} />
           <Route path="/bar-chart" element={<BarChartPage />} />
-
         </Route>
       </Route>
 
-
       {/* MANAGER PROTECTED ROUTES */}
-<Route element={<ProtectedRoute allowedRoles={["Manager"]} />}>
-  <Route element={<AppLayout />}>
-    <Route path="/manager" element={<ManagerDashboard />} />
-  </Route>
-  <Route element={<ProtectedRoute allowedRoles={["Manager"]} />}>
-  <Route element={<AppLayout />}>
-    <Route path="/manager" element={<ManagerDashboard />} />
-    <Route path="/manager/brand-profiles" element={<BrandProfilesPage />} />
-  </Route>
-</Route>
-</Route>
+      <Route element={<ProtectedRoute allowedRoles={["Manager"]} />}>
+        <Route element={<AppLayout />}>
+          <Route path="/manager" element={<ManagerDashboard />} />
+          <Route
+            path="/manager/brand-profiles"
+            element={<BrandProfilesPage />}
+          />
+          <Route
+            path="/manager/social-accounts"
+            element={<SocialMediaAccountsPage />}
+          />
+          <Route
+            path="/manager/workspaces"
+            element={<ManagerWorkspacesPage />}
+          />
+          <Route
+             path="/manager/create-post"
+              element={<CreatePost />}
+          />
+          <Route
+             path="/manager/create-post/:clientId/:postId"
+             element={<CreatePost />}
+          />
+          <Route path="/manager/posts" element={<ViewPosts />} />
+          <Route
+  path="/manager/posts/:clientId/:postId"
+  element={<ViewSelectedPost />}
+/>
+        </Route>
+      </Route>
 
       {/* CLIENT PROTECTED ROUTES */}
       <Route element={<ProtectedRoute allowedRoles={["Client"]} />}>
         {/* Client routes will be added here */}
       </Route>
 
-
       {/* ERROR ROUTES */}
       <Route path="/error-404" element={<Error404Page />} />
       <Route path="*" element={<Error404Page />} />
-
     </Routes>
   );
 }

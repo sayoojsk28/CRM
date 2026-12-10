@@ -1,22 +1,28 @@
 
 from django.contrib.auth import get_user_model
 from django.db import transaction , models
+from django.shortcuts import get_object_or_404
 
 from rest_framework import generics, status
 from rest_framework.generics import ListAPIView
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.parsers import MultiPartParser, FormParser
 
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema,OpenApiRequest
+from drf_spectacular.types import OpenApiTypes
 
-from .models import Agency, Client, Membership, BrandProfile
+
+from .models import Agency, Client, Membership, BrandProfile,SocialMediaAccount,Post
 from .serializers import (
     AgencySerializer,
     ClientSerializer,
     LoginSerializer,
     AdminUserSerializer,
     BrandProfileSerializer,
+    SocialMediaAccountSerializer,
+    PostSerializer,
 )
 
 
@@ -375,3 +381,311 @@ class BrandProfileAPIView(APIView):
         serializer.save()
 
         return Response(serializer.data)
+
+
+class ManagerSocialMediaAccountAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_manager_client(self, request, client_id):
+        client = get_object_or_404(
+            Client,
+            pk=client_id,
+            is_active=True
+        )
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name="Manager"
+        ).first()
+
+        if not membership:
+            return None
+
+        return client
+
+    def get(self, request, client_id):
+        client = self.get_manager_client(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        accounts = SocialMediaAccount.objects.filter(
+            client=client,
+            manager=request.user
+        ).order_by("-created_at")
+
+        serializer = SocialMediaAccountSerializer(accounts, many=True)
+        return Response(serializer.data)
+    
+    @extend_schema(
+    request=SocialMediaAccountSerializer,
+    responses={201: SocialMediaAccountSerializer}
+    )
+    def post(self, request, client_id):
+        client = self.get_manager_client(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = SocialMediaAccountSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save(
+            client=client,
+            manager=request.user
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+
+
+class ManagerSocialMediaAccountDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_manager_account(self, request, client_id, account_id):
+        client = get_object_or_404(
+            Client,
+            pk=client_id,
+            is_active=True
+        )
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name="Manager"
+        ).first()
+
+        if not membership:
+            return None
+
+        return get_object_or_404(
+            SocialMediaAccount,
+            pk=account_id,
+            client=client,
+            manager=request.user
+        )
+
+    def get(self, request, client_id, account_id):
+        account = self.get_manager_account(request, client_id, account_id)
+
+        if not account:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = SocialMediaAccountSerializer(account)
+        return Response(serializer.data)
+
+    @extend_schema(
+    request=SocialMediaAccountSerializer,
+    responses={200: SocialMediaAccountSerializer}
+    )
+    def patch(self, request, client_id, account_id):
+        account = self.get_manager_account(request, client_id, account_id)
+
+        if not account:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = SocialMediaAccountSerializer(
+            account,
+            data=request.data,
+            partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
+
+    def delete(self, request, client_id, account_id):
+        account = self.get_manager_account(request, client_id, account_id)
+
+        if not account:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        account.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# -----------------------------
+# Manager Standalone Posts
+# -----------------------------
+
+class ManagerPostListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_manager_client(self, request, client_id):
+        client = get_object_or_404(
+            Client,
+            pk=client_id,
+            is_active=True
+        )
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name__iexact="Manager"
+        ).exists()
+
+        if not membership:
+            return None
+
+        return client
+
+    def get(self, request, client_id):
+        client = self.get_manager_client(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        posts = Post.objects.filter(
+            client=client,
+            manager=request.user
+        ).prefetch_related("social_accounts").order_by("-created_at")
+
+        serializer = PostSerializer(
+            posts,
+            many=True,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        return Response(serializer.data)
+
+    @extend_schema(
+    request=PostSerializer,
+    responses={201: PostSerializer}
+    )
+    def post(self, request, client_id):
+        client = self.get_manager_client(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = PostSerializer(
+            data=request.data,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save(
+            client=client,
+            manager=request.user
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+
+
+class ManagerPostDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_manager_client(self, request, client_id):
+        client = get_object_or_404(
+            Client,
+            pk=client_id,
+            is_active=True
+        )
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name__iexact="Manager"
+        ).exists()
+
+        if not membership:
+            return None
+
+        return client
+    @extend_schema(
+    request=PostSerializer,
+    responses={200: PostSerializer}
+    )
+
+    def patch(self, request, client_id, post_id):
+        client = self.get_manager_client(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        post = get_object_or_404(
+            Post,
+            pk=post_id,
+            client=client,
+            manager=request.user
+        )
+
+        serializer = PostSerializer(
+            post,
+            data=request.data,
+            partial=True,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    
+    def delete(self, request, client_id, post_id):
+        client = self.get_manager_client(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        post = get_object_or_404(
+            Post,
+            pk=post_id,
+            client=client,
+            manager=request.user
+        )
+
+        post.delete()
+
+        return Response(
+            {"detail": "Post deleted successfully."},
+            status=status.HTTP_204_NO_CONTENT
+        )
+
+
