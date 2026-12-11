@@ -1,13 +1,20 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router";
+import {
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 
 import {
   getMyWorkspaces,
   getSocialMediaAccounts,
   getPosts,
+  getCampaignPosts,
   createPost,
   updatePost,
+  createCampaignPost,
+  updateCampaignPost,
   type ClientWorkspace,
   type SocialMediaAccount,
   type Post,
@@ -19,8 +26,11 @@ type Platform = "instagram" | "facebook";
 export default function CreatePost() {
   const navigate = useNavigate();
   const { clientId, postId } = useParams();
+  const [searchParams] = useSearchParams();
 
-  const isEditMode = Boolean(clientId && postId);
+  const campaignId = searchParams.get("campaign");
+  const isCampaignPost = Boolean(campaignId);
+  const isEditMode = Boolean(postId);
 
   const [workspaces, setWorkspaces] = useState<ClientWorkspace[]>([]);
   const [selectedWorkspace, setSelectedWorkspace] = useState("");
@@ -48,7 +58,7 @@ export default function CreatePost() {
 
         setWorkspaces(data);
 
-        if (isEditMode && clientId) {
+        if (clientId) {
           const workspaceExists = data.some(
             (workspace) => workspace.id === Number(clientId)
           );
@@ -71,7 +81,7 @@ export default function CreatePost() {
     }
 
     loadWorkspaces();
-  }, [clientId, isEditMode]);
+  }, [clientId]);
 
   // Load social accounts whenever workspace changes
   useEffect(() => {
@@ -82,10 +92,7 @@ export default function CreatePost() {
       }
 
       try {
-        const data = await getSocialMediaAccounts(
-          Number(selectedWorkspace)
-        );
-
+        const data = await getSocialMediaAccounts(Number(selectedWorkspace));
         setSocialAccounts(data.filter((account) => account.is_active));
       } catch (err) {
         setError(
@@ -107,7 +114,10 @@ export default function CreatePost() {
       try {
         setLoading(true);
 
-        const posts = await getPosts(Number(clientId));
+        const posts = isCampaignPost
+          ? await getCampaignPosts(Number(clientId), Number(campaignId))
+          : await getPosts(Number(clientId));
+
         const post = posts.find((item) => item.id === Number(postId));
 
         if (!post) {
@@ -129,13 +139,13 @@ export default function CreatePost() {
     }
 
     loadPost();
-  }, [clientId, postId, isEditMode]);
+  }, [clientId, postId, isEditMode, isCampaignPost, campaignId]);
 
   const availableAccounts = useMemo(() => {
     if (platforms.length === 0) return socialAccounts;
 
     return socialAccounts.filter((account) =>
-      platforms.includes(account.platform)
+      platforms.includes(account.platform as Platform)
     );
   }, [socialAccounts, platforms]);
 
@@ -145,11 +155,12 @@ export default function CreatePost() {
         ? current.filter((item) => item !== platform)
         : [...current, platform];
 
-      // Remove selected accounts that no longer match selected platforms
       setSelectedAccounts((accountIds) =>
         accountIds.filter((id) => {
           const account = socialAccounts.find((item) => item.id === id);
-          return account ? updated.includes(account.platform) : false;
+          return account
+            ? updated.includes(account.platform as Platform)
+            : false;
         })
       );
 
@@ -204,18 +215,43 @@ export default function CreatePost() {
       setSubmitting(true);
 
       if (isEditMode && postId) {
-        await updatePost(
-          Number(selectedWorkspace),
-          Number(postId),
-          payload
-        );
+        if (isCampaignPost && campaignId) {
+          await updateCampaignPost(
+            Number(selectedWorkspace),
+            Number(campaignId),
+            Number(postId),
+            payload
+          );
+        } else {
+          await updatePost(
+            Number(selectedWorkspace),
+            Number(postId),
+            payload
+          );
+        }
+
         setSuccess("Post updated successfully.");
       } else {
-        await createPost(Number(selectedWorkspace), payload);
+        if (isCampaignPost && campaignId) {
+          await createCampaignPost(
+            Number(selectedWorkspace),
+            Number(campaignId),
+            payload
+          );
+        } else {
+          await createPost(Number(selectedWorkspace), payload);
+        }
+
         setSuccess("Post created successfully.");
       }
 
-      navigate("/manager/posts");
+      if (isCampaignPost && campaignId) {
+        navigate(`/manager/campaigns/${campaignId}`, {
+          state: { clientId: Number(selectedWorkspace) },
+        });
+      } else {
+        navigate("/manager/posts");
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to save post."
@@ -236,7 +272,9 @@ export default function CreatePost() {
           {isEditMode ? "Edit Post" : "Create Post"}
         </h1>
         <p className="mt-1 text-sm text-gray-500">
-          Create and manage social media content for your workspace.
+          {isCampaignPost
+            ? "Create and manage posts for this campaign."
+            : "Create and manage social media content for your workspace."}
         </p>
       </div>
 
@@ -268,7 +306,7 @@ export default function CreatePost() {
               setSelectedWorkspace(event.target.value);
               setSelectedAccounts([]);
             }}
-            disabled={isEditMode}
+            disabled={isEditMode || isCampaignPost}
             className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
           >
             <option value="">Select workspace</option>
@@ -414,7 +452,15 @@ export default function CreatePost() {
         <div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-5 dark:border-gray-700">
           <button
             type="button"
-            onClick={() => navigate("/manager")}
+            onClick={() => {
+              if (isCampaignPost && campaignId) {
+                navigate(`/manager/campaigns/${campaignId}`, {
+                  state: { clientId: Number(selectedWorkspace) },
+                });
+              } else {
+                navigate("/manager/posts");
+              }
+            }}
             className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
           >
             Cancel

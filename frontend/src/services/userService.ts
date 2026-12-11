@@ -499,3 +499,178 @@ export async function deletePost(
     await handleResponse<unknown>(response);
   }
 }
+
+
+// Campaign Management
+
+export interface Campaign {
+  id: number;
+  client: number;
+  manager: number;
+  name: string;
+  description: string;
+  objective: string;
+  start_date: string;
+  end_date: string;
+  status: "draft" | "planned" | "active" | "completed" | "cancelled";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CampaignPayload {
+  name: string;
+  description: string;
+  objective: string;
+  start_date: string;
+  end_date: string;
+  status: "draft" | "planned" | "active" | "completed" | "cancelled";
+}
+
+// Get campaigns for a workspace
+export async function getCampaigns(
+  clientId: number
+): Promise<Campaign[]> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/`,
+    { headers: getAuthHeaders() }
+  );
+
+  return handleResponse<Campaign[]>(response);
+}
+
+// Get campaign details
+export async function getCampaign(
+  clientId: number,
+  campaignId: number
+): Promise<Campaign> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/${campaignId}/`,
+    { headers: getAuthHeaders() }
+  );
+
+  return handleResponse<Campaign>(response);
+}
+
+// Create campaign
+export async function createCampaign(
+  clientId: number,
+  payload: CampaignPayload
+): Promise<Campaign> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    }
+  );
+
+  return handleResponse<Campaign>(response);
+}
+
+// Update campaign
+export async function updateCampaign(
+  clientId: number,
+  campaignId: number,
+  payload: Partial<CampaignPayload>
+): Promise<Campaign> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/${campaignId}/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    }
+  );
+
+  return handleResponse<Campaign>(response);
+}
+
+// Delete campaign
+export async function deleteCampaign(
+  clientId: number,
+  campaignId: number
+): Promise<void> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/${campaignId}/`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  if (!response.ok) {
+    await handleResponse<unknown>(response);
+  }
+}
+
+
+export interface CampaignPost extends Post {
+  campaign: number;
+}
+
+export async function getCampaignPosts(
+  clientId: number,
+  campaignId: number
+): Promise<CampaignPost[]> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/${campaignId}/`,
+    { headers: getAuthHeaders() }
+  );
+
+  const data = await handleResponse<Campaign & { posts: CampaignPost[] }>(response);
+  return data.posts;
+}
+
+export async function createCampaignPost(
+  clientId: number,
+  campaignId: number,
+  payload: PostPayload
+): Promise<CampaignPost> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/${campaignId}/posts/`,
+    {
+      method: "POST",
+      headers: getMultipartHeaders(),
+      body: createPostFormData(payload),
+    }
+  );
+
+  return handleResponse<CampaignPost>(response);
+}
+
+export async function updateCampaignPost(
+  clientId: number,
+  campaignId: number,
+  postId: number,
+  payload: Partial<PostPayload>
+): Promise<CampaignPost> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/${campaignId}/posts/${postId}/`,
+    {
+      method: "PATCH",
+      headers: getMultipartHeaders(),
+      body: createPostFormData(payload),
+    }
+  );
+
+  return handleResponse<CampaignPost>(response);
+}
+
+export async function deleteCampaignPost(
+  clientId: number,
+  campaignId: number,
+  postId: number
+): Promise<void> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/${campaignId}/posts/${postId}/`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  if (!response.ok) {
+    await handleResponse<unknown>(response);
+  }
+}

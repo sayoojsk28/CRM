@@ -14,7 +14,11 @@ from drf_spectacular.utils import extend_schema,OpenApiRequest
 from drf_spectacular.types import OpenApiTypes
 
 
-from .models import Agency, Client, Membership, BrandProfile,SocialMediaAccount,Post
+from .models import (
+    Agency, Client, Membership, BrandProfile,
+    SocialMediaAccount, Post, Campaign
+)
+
 from .serializers import (
     AgencySerializer,
     ClientSerializer,
@@ -23,6 +27,7 @@ from .serializers import (
     BrandProfileSerializer,
     SocialMediaAccountSerializer,
     PostSerializer,
+    CampaignSerializer,
 )
 
 
@@ -688,4 +693,377 @@ class ManagerPostDetailAPIView(APIView):
             status=status.HTTP_204_NO_CONTENT
         )
 
+# -----------------------------
+# Campaign List and Create
+# -----------------------------
 
+class CampaignListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_client_and_role(self, request, client_id):
+        client = Client.objects.filter(
+            pk=client_id,
+            is_active=True
+        ).first()
+
+        if not client:
+            return None, None
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            agency=client.agency,
+        ).select_related("role").filter(
+            models.Q(
+                role__name__iexact="Admin",
+                client__isnull=True
+            )
+            | models.Q(client=client)
+        ).first()
+
+        if not membership:
+            return None, None
+
+        return client, membership.role.name.strip().lower()
+
+    def get(self, request, client_id):
+        client, role = self.get_client_and_role(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "Workspace not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        campaigns = Campaign.objects.filter(client=client)
+
+        if role == "manager":
+            campaigns = campaigns.filter(manager=request.user)
+
+        elif role == "client":
+            pass
+
+        elif role != "admin":
+            return Response(
+                {"detail": "You do not have permission to view campaigns."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        campaigns = campaigns.order_by("-created_at")
+
+        serializer = CampaignSerializer(campaigns, many=True)
+        return Response(serializer.data)
+
+    @extend_schema(
+        request=CampaignSerializer,
+        responses={201: CampaignSerializer}
+    )
+    def post(self, request, client_id):
+        client, role = self.get_client_and_role(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "Workspace not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if role != "manager":
+            return Response(
+                {"detail": "Only managers can create campaigns."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        serializer = CampaignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save(
+            client=client,
+            manager=request.user
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+
+# -----------------------------
+# Campaign Details / Update / Delete
+# -----------------------------
+
+class CampaignDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_campaign(self, request, client_id, campaign_id):
+        client = Client.objects.filter(
+            pk=client_id,
+            is_active=True
+        ).first()
+
+        if not client:
+            return None, None, None
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            agency=client.agency,
+        ).select_related("role").filter(
+            models.Q(
+                role__name__iexact="Admin",
+                client__isnull=True
+            )
+            | models.Q(client=client)
+        ).first()
+
+        if not membership:
+            return client, None, None
+
+        role = membership.role.name.strip().lower()
+
+        campaign = Campaign.objects.filter(
+            pk=campaign_id,
+            client=client
+        ).first()
+
+        if not campaign:
+            return client, role, None
+
+        if role == "manager" and campaign.manager_id != request.user.id:
+            return client, role, None
+
+        if role not in ["admin", "manager", "client"]:
+            return client, role, None
+
+        return client, role, campaign
+
+    def get(self, request, client_id, campaign_id):
+        client, role, campaign = self.get_campaign(
+            request, client_id, campaign_id
+        )
+
+        if not client or not campaign:
+            return Response(
+                {"detail": "Campaign not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        campaign_serializer = CampaignSerializer(campaign)
+
+        posts = Post.objects.filter(
+            campaign=campaign
+        ).prefetch_related("social_accounts").order_by("-created_at")
+
+        post_serializer = PostSerializer(
+            posts,
+            many=True,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        response_data = campaign_serializer.data
+        response_data["posts"] = post_serializer.data
+
+        return Response(response_data)
+
+    @extend_schema(
+        request=CampaignSerializer,
+        responses={200: CampaignSerializer}
+    )
+    def patch(self, request, client_id, campaign_id):
+        client, role, campaign = self.get_campaign(
+            request, client_id, campaign_id
+        )
+
+        if not client or not campaign:
+            return Response(
+                {"detail": "Campaign not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if role not in ["admin", "manager"]:
+            return Response(
+                {"detail": "You do not have permission to update this campaign."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        serializer = CampaignSerializer(
+            campaign,
+            data=request.data,
+            partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
+
+    def delete(self, request, client_id, campaign_id):
+        client, role, campaign = self.get_campaign(
+            request, client_id, campaign_id
+        )
+
+        if not client or not campaign:
+            return Response(
+                {"detail": "Campaign not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if role not in ["admin", "manager"]:
+            return Response(
+                {"detail": "You do not have permission to delete this campaign."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        campaign.delete()
+
+        return Response(
+            {"detail": "Campaign deleted successfully."},
+            status=status.HTTP_204_NO_CONTENT
+        )
+
+# -----------------------------
+# Campaign Post Creation
+# -----------------------------
+
+class CampaignPostListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    @extend_schema(
+        request=PostSerializer,
+        responses={201: PostSerializer}
+    )
+    
+    def post(self, request, client_id, campaign_id):
+        client = Client.objects.filter(
+            pk=client_id,
+            is_active=True
+        ).first()
+
+        if not client:
+            return Response(
+                {"detail": "Workspace not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name__iexact="Manager"
+        ).exists()
+
+        if not membership:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        campaign = get_object_or_404(
+            Campaign,
+            pk=campaign_id,
+            client=client,
+            manager=request.user
+        )
+
+        serializer = PostSerializer(
+            data=request.data,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save(
+            client=client,
+            manager=request.user,
+            campaign=campaign
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+
+# -----------------------------
+# Campaign Post Details / Update / Delete
+# -----------------------------
+
+class CampaignPostDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_campaign_post(self, request, client_id, campaign_id, post_id):
+        client = Client.objects.filter(
+            pk=client_id,
+            is_active=True
+        ).first()
+
+        if not client:
+            return None, None
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name__iexact="Manager"
+        ).exists()
+
+        if not membership:
+            return None, None
+
+        post = Post.objects.filter(
+            pk=post_id,
+            client=client,
+            manager=request.user,
+            campaign_id=campaign_id,
+            campaign__manager=request.user
+        ).first()
+
+        return client, post
+    @extend_schema(
+    request=PostSerializer,
+    responses={200: PostSerializer}
+    )
+
+    def patch(self, request, client_id, campaign_id, post_id):
+        client, post = self.get_campaign_post(
+            request, client_id, campaign_id, post_id
+        )
+
+        if not client or not post:
+            return Response(
+                {"detail": "Campaign post not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = PostSerializer(
+            post,
+            data=request.data,
+            partial=True,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
+
+    def delete(self, request, client_id, campaign_id, post_id):
+        client, post = self.get_campaign_post(
+            request, client_id, campaign_id, post_id
+        )
+
+        if not client or not post:
+            return Response(
+                {"detail": "Campaign post not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        post.delete()
+
+        return Response(
+            {"detail": "Campaign post deleted successfully."},
+            status=status.HTTP_204_NO_CONTENT
+        )

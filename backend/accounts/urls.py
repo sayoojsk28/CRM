@@ -3,6 +3,8 @@ from django.urls import path
 
 from .views import (
     AgencyDetailAPIView,
+    CampaignPostDetailAPIView,
+    CampaignPostListCreateAPIView,
     ClientListCreateAPIView,
     ClientDetailAPIView,
     LoginAPIView,
@@ -14,6 +16,8 @@ from .views import (
     ManagerSocialMediaAccountDetailAPIView,
     ManagerPostListCreateAPIView,
     ManagerPostDetailAPIView,
+    CampaignListCreateAPIView,
+    CampaignDetailAPIView
 )
 
 urlpatterns = [
@@ -82,5 +86,24 @@ urlpatterns = [
     ManagerPostDetailAPIView.as_view(),
     name="manager-post-detail"
     ),
-
+    path(
+        "clients/<int:client_id>/campaigns/",
+        CampaignListCreateAPIView.as_view(),
+        name="campaign-list-create"
+    ),
+    path(
+        "clients/<int:client_id>/campaigns/<int:campaign_id>/",
+        CampaignDetailAPIView.as_view(),
+        name="campaign-detail"
+    ),
+    path(
+        "clients/<int:client_id>/campaigns/<int:campaign_id>/posts/",
+        CampaignPostListCreateAPIView.as_view(),
+        name="campaign-post-list-create"
+    ),
+    path(
+        "clients/<int:client_id>/campaigns/<int:campaign_id>/posts/<int:post_id>/",
+        CampaignPostDetailAPIView.as_view(),
+        name="campaign-post-detail"
+    ),
 ]  

@@ -34,8 +34,12 @@ import ManagerWorkspacesPage from "./pages/manager/ManagerWorkspacesPage";
 import CreatePost from "./pages/manager/CreatePost";
 import ViewPosts from "./pages/manager/ViewPosts";
 import ViewSelectedPost from "./pages/manager/ViewSelectedPost";
-
 import "flatpickr/dist/flatpickr.css";
+import AdminCampaignsPage from "@/pages/admin/users/CampaignsPage";
+import AdminCampaignDetailsPage from "@/pages/admin/users/CampaignDetailsPage";
+
+import ManagerCampaignsPage from "@/pages/manager/CampaignsPage";
+import ManagerCampaignDetailsPage from "@/pages/manager/CampaignDetailsPage";
 
 export default function App() {
   return (
@@ -58,6 +62,14 @@ export default function App() {
             path="/admin/workspaces"
             element={<ClientWorkspacesPage />}
           />
+          <Route
+  path="/admin/campaigns"
+  element={<AdminCampaignsPage />}
+/>
+<Route
+  path="/admin/campaigns/:campaignId"
+  element={<AdminCampaignDetailsPage />}
+/>
 
           {/* Existing template pages */}
           <Route path="/profile" element={<ProfilePage />} />
@@ -97,13 +109,21 @@ export default function App() {
               element={<CreatePost />}
           />
           <Route
-             path="/manager/create-post/:clientId/:postId"
-             element={<CreatePost />}
-          />
+  path="/manager/create-post/:clientId/:postId?"
+  element={<CreatePost />}
+/>
           <Route path="/manager/posts" element={<ViewPosts />} />
           <Route
   path="/manager/posts/:clientId/:postId"
   element={<ViewSelectedPost />}
+/>
+<Route
+  path="/manager/campaigns"
+  element={<ManagerCampaignsPage />}
+/>
+<Route
+  path="/manager/campaigns/:campaignId"
+  element={<ManagerCampaignDetailsPage />}
 />
         </Route>
       </Route>

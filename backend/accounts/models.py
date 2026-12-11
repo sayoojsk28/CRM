@@ -208,6 +208,48 @@ class SocialMediaAccount(models.Model):
         return f"{self.account_name} ({self.platform})"
 
 
+class Campaign(models.Model):
+
+    STATUS_CHOICES = [
+        ("draft", "Draft"),
+        ("planned", "Planned"),
+        ("active", "Active"),
+        ("completed", "Completed"),
+        ("cancelled", "Cancelled"),
+    ]
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE,
+        related_name="campaigns"
+    )
+
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="campaigns"
+    )
+
+    name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    objective = models.TextField(blank=True)
+
+    start_date = models.DateField()
+    end_date = models.DateField()
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="draft"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.name} - {self.client.name}"
+
+
 class Post(models.Model):
 
     STATUS_CHOICES = [
@@ -233,15 +275,15 @@ class Post(models.Model):
         related_name="posts"
     )
 
-    # # NULL means this is a standalone post.
-    # # Campaign relationship can be added later.
-    # campaign = models.ForeignKey(
-    #     "Campaign",
-    #     on_delete=models.SET_NULL,
-    #     null=True,
-    #     blank=True,
-    #     related_name="posts"
-    # )
+    # NULL means this is a standalone post.
+    # Campaign relationship can be added later.
+    campaign = models.ForeignKey(
+        "Campaign",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="posts"
+    )
 
     social_accounts = models.ManyToManyField(
         SocialMediaAccount,

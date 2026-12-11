@@ -3,7 +3,16 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from .models import Agency, Client, Membership, Role, BrandProfile ,SocialMediaAccount,Post
+from .models import (
+    Agency,
+    Client,
+    Membership,
+    Role,
+    BrandProfile,
+    SocialMediaAccount,
+    Post,
+    Campaign,
+)
 
 
 User = get_user_model()
@@ -476,12 +485,20 @@ class SocialMediaAccountSerializer(serializers.ModelSerializer):
         ]
 
 
+
 class PostSerializer(serializers.ModelSerializer):
 
     social_accounts = serializers.PrimaryKeyRelatedField(
         many=True,
         queryset=SocialMediaAccount.objects.all(),
-        required=False
+        required=False,
+        pk_field=serializers.IntegerField()
+    )
+
+    campaign = serializers.PrimaryKeyRelatedField(
+        queryset=Campaign.objects.all(),
+        required=False,
+        allow_null=True
     )
 
     platforms = serializers.ListField(
@@ -493,8 +510,8 @@ class PostSerializer(serializers.ModelSerializer):
     )
 
     media = serializers.FileField(
-    required=False,
-    allow_null=True
+        required=False,
+        allow_null=True
     )
 
     class Meta:
@@ -503,6 +520,7 @@ class PostSerializer(serializers.ModelSerializer):
             "id",
             "client",
             "manager",
+            "campaign",
             "social_accounts",
             "content",
             "hashtags",
@@ -521,7 +539,31 @@ class PostSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
+    def to_internal_value(self, data):
+        data = data.copy()
+
+        if hasattr(data, "getlist"):
+            account_ids = data.getlist("social_accounts")
+
+            if len(account_ids) == 1 and "," in account_ids[0]:
+                data.setlist(
+                    "social_accounts",
+                    [item.strip() for item in account_ids[0].split(",")]
+                )
+
+        # Empty media field should not overwrite existing media on PATCH
+            if self.instance and self.partial:
+                if not data.get("media"):
+                    data.pop("media", None)
+
+        return super().to_internal_value(data)
+
     def validate_media(self, value):
+        if value == "":
+            if self.instance:
+                return self.instance.media
+            return None
+
         if not value:
             return value
 
@@ -588,6 +630,23 @@ class PostSerializer(serializers.ModelSerializer):
                 "Client workspace context is required."
             )
 
+        campaign = attrs.get(
+            "campaign",
+            self.instance.campaign if self.instance else None
+        )
+
+        if campaign:
+            if (
+                campaign.client_id != client.id
+                or campaign.manager_id != request.user.id
+            ):
+                raise serializers.ValidationError({
+                    "campaign": (
+                        "You can only add posts to your own campaigns "
+                        "within this workspace."
+                    )
+                })
+
         social_accounts = attrs.get("social_accounts", [])
 
         for account in social_accounts:
@@ -596,9 +655,10 @@ class PostSerializer(serializers.ModelSerializer):
                 or account.manager_id != request.user.id
             ):
                 raise serializers.ValidationError({
-                    "social_accounts":
-                    "You can only select your own social accounts "
-                    "from this workspace."
+                    "social_accounts": (
+                        "You can only select your own social accounts "
+                        "from this workspace."
+                    )
                 })
 
             if not account.is_active:
@@ -610,10 +670,58 @@ class PostSerializer(serializers.ModelSerializer):
         for account in social_accounts:
             if account.platform not in attrs.get("platforms", []):
                 raise serializers.ValidationError({
-                    "social_accounts":
-                    "Selected account platform must be included "
-                    "in the selected platforms."
+                    "social_accounts": (
+                        "Selected account platform must be included "
+                        "in the selected platforms."
+                    )
                 })
 
         return attrs
 
+# -----------------------------
+# Campaign Serializer
+# -----------------------------
+
+class CampaignSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Campaign
+        fields = [
+            "id",
+            "client",
+            "manager",
+            "name",
+            "description",
+            "objective",
+            "start_date",
+            "end_date",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "client",
+            "manager",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate(self, attrs):
+        start_date = attrs.get(
+            "start_date",
+            self.instance.start_date if self.instance else None
+        )
+
+        end_date = attrs.get(
+            "end_date",
+            self.instance.end_date if self.instance else None
+        )
+
+        if start_date and end_date and end_date < start_date:
+            raise serializers.ValidationError({
+                "end_date": "End date cannot be earlier than start date."
+            })
+
+        return attrs
