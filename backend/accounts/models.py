@@ -33,6 +33,20 @@ class Role(models.Model):
     def __str__(self):
         return self.name
 
+class WorkspaceClient(models.Model):
+    workspace = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE,
+        related_name="workspace_clients"
+    )
+    name = models.CharField(max_length=255)
+    email = models.EmailField()
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name} - {self.workspace.name}"
+
 
 class Membership(models.Model):
     user = models.ForeignKey(
@@ -47,8 +61,18 @@ class Membership(models.Model):
         related_name="memberships"
     )
 
+    # Manager's workspace assignment
     client = models.ForeignKey(
         Client,
+        on_delete=models.CASCADE,
+        related_name="memberships",
+        null=True,
+        blank=True
+    )
+
+    # Client's individual account assignment
+    workspace_client = models.ForeignKey(
+        WorkspaceClient,
         on_delete=models.CASCADE,
         related_name="memberships",
         null=True,
@@ -73,20 +97,44 @@ class Membership(models.Model):
                 "role": "Invalid role. Allowed roles: Admin, Manager, Client."
             })
 
-        if role_name == "admin" and self.client_id:
-            raise ValidationError({
-                "client": "Admin must have agency-level access, not a client workspace."
-            })
+        if role_name == "admin":
+            if self.client_id or self.workspace_client_id:
+                raise ValidationError({
+                    "role": "Admin must have agency-level access."
+                })
 
-        if role_name in ["manager", "client"] and not self.client_id:
-            raise ValidationError({
-                "client": f"{self.role.name} must be assigned to a client workspace."
-            })
+        elif role_name == "manager":
+            if not self.client_id:
+                raise ValidationError({
+                    "client": "Manager must be assigned to a workspace."
+                })
+
+            if self.workspace_client_id:
+                raise ValidationError({
+                    "workspace_client": "Manager cannot have a WorkspaceClient assignment."
+                })
+
+        elif role_name == "client":
+            if not self.workspace_client_id:
+                raise ValidationError({
+                    "workspace_client": "Client must be assigned to a workspace client."
+                })
+
+            if self.client_id:
+                raise ValidationError({
+                    "client": "Client must be assigned through WorkspaceClient, not directly to a workspace."
+                })
 
         if self.client_id and self.agency_id:
             if self.client.agency_id != self.agency_id:
                 raise ValidationError({
-                    "client": "This client does not belong to the selected agency."
+                    "client": "This workspace does not belong to the selected agency."
+                })
+
+        if self.workspace_client_id and self.agency_id:
+            if self.workspace_client.workspace.agency_id != self.agency_id:
+                raise ValidationError({
+                    "workspace_client": "This workspace client does not belong to the selected agency."
                 })
 
     def save(self, *args, **kwargs):
@@ -250,6 +298,68 @@ class Campaign(models.Model):
         return f"{self.name} - {self.client.name}"
 
 
+class ContentPlan(models.Model):
+
+    STATUS_CHOICES = [
+        ("idea", "Idea"),
+        ("planned", "Planned"),
+        ("in_progress", "In Progress"),
+        ("ready", "Ready"),
+    ]
+
+    PLATFORM_CHOICES = [
+        ("instagram", "Instagram"),
+        ("facebook", "Facebook"),
+    ]
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE,
+        related_name="content_plans"
+    )
+
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="content_plans"
+    )
+
+    campaign = models.ForeignKey(
+        Campaign,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="content_plans"
+    )
+
+    title = models.CharField(max_length=255)
+    brief = models.TextField(blank=True)
+    content = models.TextField(blank=True)
+    hashtags = models.TextField(blank=True)
+
+    media = models.FileField(
+        upload_to="content_plans/",
+        blank=True,
+        null=True
+    )
+
+    platforms = models.JSONField(default=list, blank=True)
+
+    planned_date = models.DateField(null=True, blank=True)
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="idea"
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.title} - {self.client.name}"
+
+
 class Post(models.Model):
 
     STATUS_CHOICES = [
@@ -314,5 +424,6 @@ class Post(models.Model):
 
     def __str__(self):
         return f"Post - {self.client.name} - {self.manager}"
+
 
 

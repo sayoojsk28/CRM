@@ -17,7 +17,10 @@ from .views import (
     ManagerPostListCreateAPIView,
     ManagerPostDetailAPIView,
     CampaignListCreateAPIView,
-    CampaignDetailAPIView
+    CampaignDetailAPIView,
+    ContentPlanListCreateAPIView,
+    ContentPlanDetailAPIView,
+    
 )
 
 urlpatterns = [
@@ -106,4 +109,19 @@ urlpatterns = [
         CampaignPostDetailAPIView.as_view(),
         name="campaign-post-detail"
     ),
+        path(
+        "clients/<int:client_id>/content-plans/",
+        ContentPlanListCreateAPIView.as_view(),
+        name="content-plan-list-create"
+    ),
+    path(
+        "clients/<int:client_id>/content-plans/<int:plan_id>/",
+        ContentPlanDetailAPIView.as_view(),
+        name="content-plan-detail"
+    ),
+#     path(
+#     "workspaces/<int:agency_id>/clients/",
+#     WorkspaceClientsAPIView.as_view(),
+#     name="workspace-clients",
+# ),
 ]  

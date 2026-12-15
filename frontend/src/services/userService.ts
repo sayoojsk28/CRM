@@ -674,3 +674,118 @@ export async function deleteCampaignPost(
     await handleResponse<unknown>(response);
   }
 }
+
+
+// Content Planning
+
+export interface ContentPlan {
+  id: number;
+  client: number;
+  manager: number;
+  campaign: number | null;
+  title: string;
+  brief: string;
+  content: string;
+  hashtags: string;
+  media: string | null;
+  platforms: ("instagram" | "facebook")[];
+  planned_date: string | null;
+  status: "idea" | "planned" | "in_progress" | "ready";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContentPlanPayload {
+  campaign?: number | null;
+  title: string;
+  brief?: string;
+  content?: string;
+  hashtags?: string;
+  media?: File | null;
+  platforms: ("instagram" | "facebook")[];
+  planned_date?: string | null;
+  status?: "idea" | "planned" | "in_progress" | "ready";
+}
+
+function createContentPlanFormData(
+  payload: Partial<ContentPlanPayload>
+): FormData {
+  const formData = new FormData();
+
+  Object.entries(payload).forEach(([key, value]) => {
+    if (value === undefined) return;
+
+    if (key === "platforms" && Array.isArray(value)) {
+      value.forEach((platform) => formData.append("platforms", platform));
+    } else if (key === "media" && value instanceof File) {
+      formData.append("media", value);
+    } else if (value !== null) {
+      formData.append(key, String(value));
+    } else {
+      formData.append(key, "");
+    }
+  });
+
+  return formData;
+}
+
+export async function getContentPlans(
+  clientId: number
+): Promise<ContentPlan[]> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/content-plans/`,
+    { headers: getAuthHeaders() }
+  );
+
+  return handleResponse<ContentPlan[]>(response);
+}
+
+export async function createContentPlan(
+  clientId: number,
+  payload: ContentPlanPayload
+): Promise<ContentPlan> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/content-plans/`,
+    {
+      method: "POST",
+      headers: getMultipartHeaders(),
+      body: createContentPlanFormData(payload),
+    }
+  );
+
+  return handleResponse<ContentPlan>(response);
+}
+
+export async function updateContentPlan(
+  clientId: number,
+  planId: number,
+  payload: Partial<ContentPlanPayload>
+): Promise<ContentPlan> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/content-plans/${planId}/`,
+    {
+      method: "PATCH",
+      headers: getMultipartHeaders(),
+      body: createContentPlanFormData(payload),
+    }
+  );
+
+  return handleResponse<ContentPlan>(response);
+}
+
+export async function deleteContentPlan(
+  clientId: number,
+  planId: number
+): Promise<void> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/content-plans/${planId}/`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  if (!response.ok) {
+    await handleResponse<unknown>(response);
+  }
+}

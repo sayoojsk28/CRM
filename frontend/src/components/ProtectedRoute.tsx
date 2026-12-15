@@ -11,7 +11,14 @@ export default function ProtectedRoute({
   const accessToken = localStorage.getItem("accessToken");
   const storedUser = localStorage.getItem("user");
 
+  const clearAuth = () => {
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("refreshToken");
+    localStorage.removeItem("user");
+  };
+
   if (!accessToken || !storedUser) {
+    clearAuth();
     return <Navigate to="/login" replace />;
   }
 
@@ -20,14 +27,16 @@ export default function ProtectedRoute({
   try {
     user = JSON.parse(storedUser);
   } catch {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
-
+    clearAuth();
     return <Navigate to="/login" replace />;
   }
 
   const userRole = user?.role?.toLowerCase();
+
+  if (!userRole) {
+    clearAuth();
+    return <Navigate to="/login" replace />;
+  }
 
   const hasAccess = allowedRoles.some(
     (role) => role.toLowerCase() === userRole

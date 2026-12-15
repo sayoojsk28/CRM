@@ -40,6 +40,9 @@ import AdminCampaignDetailsPage from "@/pages/admin/users/CampaignDetailsPage";
 
 import ManagerCampaignsPage from "@/pages/manager/CampaignsPage";
 import ManagerCampaignDetailsPage from "@/pages/manager/CampaignDetailsPage";
+import ContentPlanningPage from "@/pages/manager/ContentPlanningPage";
+import ContentCalendarPage from "@/pages/manager/ContentCalendarPage";
+import ClientDashboard from "@/pages/client/ClientDashboard";
 
 export default function App() {
   return (
@@ -125,13 +128,23 @@ export default function App() {
   path="/manager/campaigns/:campaignId"
   element={<ManagerCampaignDetailsPage />}
 />
+<Route
+  path="/manager/content-planning"
+  element={<ContentPlanningPage />}
+/>
+<Route
+  path="/manager/content-calendar"
+  element={<ContentCalendarPage />}
+/>
         </Route>
       </Route>
 
       {/* CLIENT PROTECTED ROUTES */}
-      <Route element={<ProtectedRoute allowedRoles={["Client"]} />}>
-        {/* Client routes will be added here */}
-      </Route>
+<Route element={<ProtectedRoute allowedRoles={["Client"]} />}>
+  <Route element={<AppLayout />}>
+    <Route path="/client" element={<ClientDashboard />} />
+  </Route>
+</Route>
 
       {/* ERROR ROUTES */}
       <Route path="/error-404" element={<Error404Page />} />

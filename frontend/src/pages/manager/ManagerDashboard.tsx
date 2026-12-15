@@ -54,9 +54,20 @@ const managerOptions = [
     light: "bg-orange-50 text-orange-600",
     path: "/manager/campaigns",
   },
+
+  {
+    number: "05",
+    title: "Content Planning",
+    description:
+      "Plan content ideas, prepare captions, schedule dates and organize media for client campaigns.",
+    icon: CalendarIcon,
+    accent: "bg-purple-500",
+    light: "bg-purple-50 text-purple-600",
+    path: "/manager/content-planning",
+  },
  
 {
-  number: "05",
+  number: "06",
   title: "Create Post",
   description: "Create, edit and manage social media posts for your workspaces.",
   icon: TableIcon,
@@ -66,7 +77,7 @@ const managerOptions = [
 },
 
 {
-  number: "06",
+  number: "07",
   title: "View Posts",
   description: "View, edit and delete posts across your workspaces.",
   icon: TableIcon,
@@ -77,17 +88,17 @@ const managerOptions = [
 
 
   {
-    number: "07",
+    number: "08",
     title: "Content Calendar",
     description:
       "Organise upcoming posts and track the content schedule across platforms.",
     icon: CalendarIcon,
     accent: "bg-cyan-500",
     light: "bg-cyan-50 text-cyan-600",
-    path: "/manager/calendar",
+    path: "/manager/content-calendar",
   },
   {
-    number: "08",
+    number: "09",
     title: "Task Management",
     description:
       "Create tasks, assign responsibilities and monitor work progress.",
@@ -97,7 +108,7 @@ const managerOptions = [
     path: "/manager/tasks",
   },
   {
-    number: "09",
+    number: "10",
     title: "Content Approval",
     description:
       "Review client feedback, manage revisions and track content approvals.",
@@ -107,7 +118,7 @@ const managerOptions = [
     path: "/manager/approvals",
   },
   {
-    number: "10",
+    number: "11",
     title: "Publishing Management",
     description:
       "Manage scheduled posts and monitor publishing status and failures.",
@@ -117,7 +128,7 @@ const managerOptions = [
     path: "/manager/publishing",
   },
   {
-    number: "11",
+    number: "12",
     title: "Reports & Analytics",
     description:
       "Track campaign performance, social media engagement and client results.",

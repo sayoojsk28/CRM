@@ -16,7 +16,7 @@ from drf_spectacular.types import OpenApiTypes
 
 from .models import (
     Agency, Client, Membership, BrandProfile,
-    SocialMediaAccount, Post, Campaign
+    SocialMediaAccount, Post, Campaign,ContentPlan
 )
 
 from .serializers import (
@@ -28,6 +28,7 @@ from .serializers import (
     SocialMediaAccountSerializer,
     PostSerializer,
     CampaignSerializer,
+    ContentPlanSerializer,
 )
 
 
@@ -234,7 +235,6 @@ class MyWorkspacesAPIView(ListAPIView):
             memberships__role__name__in=["Manager", "Client"],
             is_active=True,
         ).distinct().order_by("name")
-
 # -----------------------------
 # Brand Profile
 # -----------------------------
@@ -1067,3 +1067,208 @@ class CampaignPostDetailAPIView(APIView):
             {"detail": "Campaign post deleted successfully."},
             status=status.HTTP_204_NO_CONTENT
         )
+
+
+# -----------------------------
+# Content Planning List and Create
+# -----------------------------
+
+class ContentPlanListCreateAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_manager_client(self, request, client_id):
+        client = Client.objects.filter(
+            pk=client_id,
+            is_active=True
+        ).first()
+
+        if not client:
+            return None
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name__iexact="Manager"
+        ).exists()
+
+        if not membership:
+            return None
+
+        return client
+
+    def get(self, request, client_id):
+        client = self.get_manager_client(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        plans = ContentPlan.objects.filter(
+            client=client,
+            manager=request.user
+        ).select_related("campaign").order_by("-created_at")
+
+        serializer = ContentPlanSerializer(
+            plans,
+            many=True,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        return Response(serializer.data)
+
+    @extend_schema(
+        request=ContentPlanSerializer,
+        responses={201: ContentPlanSerializer}
+    )
+    def post(self, request, client_id):
+        client = self.get_manager_client(request, client_id)
+
+        if not client:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = ContentPlanSerializer(
+            data=request.data,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save(
+            client=client,
+            manager=request.user
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+
+
+# -----------------------------
+# Content Planning Details / Update / Delete
+# -----------------------------
+
+class ContentPlanDetailAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_content_plan(self, request, client_id, plan_id):
+        client = Client.objects.filter(
+            pk=client_id,
+            is_active=True
+        ).first()
+
+        if not client:
+            return None, None
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name__iexact="Manager"
+        ).exists()
+
+        if not membership:
+            return None, None
+
+        plan = ContentPlan.objects.filter(
+            pk=plan_id,
+            client=client,
+            manager=request.user
+        ).first()
+
+        return client, plan
+
+    def get(self, request, client_id, plan_id):
+        client, plan = self.get_content_plan(
+            request, client_id, plan_id
+        )
+
+        if not client or not plan:
+            return Response(
+                {"detail": "Content plan not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = ContentPlanSerializer(
+            plan,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        return Response(serializer.data)
+
+    @extend_schema(
+        request=ContentPlanSerializer,
+        responses={200: ContentPlanSerializer}
+    )
+    def patch(self, request, client_id, plan_id):
+        client, plan = self.get_content_plan(
+            request, client_id, plan_id
+        )
+
+        if not client or not plan:
+            return Response(
+                {"detail": "Content plan not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = ContentPlanSerializer(
+            plan,
+            data=request.data,
+            partial=True,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
+
+    def delete(self, request, client_id, plan_id):
+        client, plan = self.get_content_plan(
+            request, client_id, plan_id
+        )
+
+        if not client or not plan:
+            return Response(
+                {"detail": "Content plan not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        plan.delete()
+
+        return Response(
+            {"detail": "Content plan deleted successfully."},
+            status=status.HTTP_204_NO_CONTENT
+        )
+
+# class WorkspaceClientsAPIView(ListAPIView):
+#     serializer_class = ClientSerializer
+#     permission_classes = [IsManagerOrClient]
+
+#     def get_queryset(self):
+#         agency_id = self.kwargs["agency_id"]
+
+#         return Client.objects.filter(
+#             agency_id=agency_id,
+#             memberships__user=self.request.user,
+#             memberships__role__name__iexact="Manager",
+#             is_active=True,
+#         ).distinct().order_by("name")

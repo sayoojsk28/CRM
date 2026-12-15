@@ -36,3 +36,5 @@ build/
 Thumbs.db
 
 backend/post_media/
+
+*.dump

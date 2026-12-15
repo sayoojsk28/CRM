@@ -2,6 +2,7 @@
 from rest_framework import serializers
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework_simplejwt.tokens import RefreshToken
+from django.db import transaction
 
 from .models import (
     Agency,
@@ -12,6 +13,8 @@ from .models import (
     SocialMediaAccount,
     Post,
     Campaign,
+    ContentPlan,
+    WorkspaceClient,
 )
 
 
@@ -69,6 +72,125 @@ class ClientSerializer(serializers.ModelSerializer):
             for membership in memberships
         ]
 
+# class AgencySerializer(serializers.ModelSerializer):
+#     class Meta:
+#         model = Agency
+#         fields = [
+#             "id",
+#             "name",
+#             "email",
+#             "created_at",
+#         ]
+#         read_only_fields = fields
+
+
+# -----------------------------
+# Content Plan Serializer
+# -----------------------------
+
+class ContentPlanSerializer(serializers.ModelSerializer):
+
+    platforms = serializers.ListField(
+        child=serializers.ChoiceField(
+            choices=["instagram", "facebook"]
+        ),
+        allow_empty=False,
+        required=True
+    )
+
+    media = serializers.FileField(
+        required=False,
+        allow_null=True
+    )
+
+    class Meta:
+        model = ContentPlan
+        fields = [
+            "id",
+            "client",
+            "manager",
+            "campaign",
+            "title",
+            "brief",
+            "content",
+            "hashtags",
+            "media",
+            "platforms",
+            "planned_date",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "client",
+            "manager",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_media(self, value):
+        if not value:
+            return value
+
+        import os
+
+        allowed_extensions = [
+            ".jpg",
+            ".jpeg",
+            ".png",
+            ".webp",
+            ".mp4",
+            ".mov",
+        ]
+
+        extension = os.path.splitext(value.name)[1].lower()
+
+        if extension not in allowed_extensions:
+            raise serializers.ValidationError(
+                "Only JPG, JPEG, PNG, WEBP, MP4 and MOV files are allowed."
+            )
+
+        return value
+
+    def validate_platforms(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                "Select at least one platform."
+            )
+
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError(
+                "Duplicate platforms are not allowed."
+            )
+
+        return value
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        client = self.context.get("client")
+
+        if not request or not client:
+            raise serializers.ValidationError(
+                "Request and client workspace context are required."
+            )
+
+        campaign = attrs.get(
+            "campaign",
+            self.instance.campaign if self.instance else None
+        )
+
+        if campaign:
+            if (
+                campaign.client_id != client.id
+                or campaign.manager_id != request.user.id
+            ):
+                raise serializers.ValidationError({
+                    "campaign": "Select your own campaign within this workspace."
+                })
+
+        return attrs
 
 # -----------------------------
 # Login Serializer
@@ -155,13 +277,8 @@ class AdminUserSerializer(serializers.Serializer):
 
     id = serializers.IntegerField(read_only=True)
 
-    full_name = serializers.CharField(
-        max_length=255,
-        required=True
-    )
-
+    full_name = serializers.CharField(max_length=255, required=True)
     username = serializers.CharField(max_length=150)
-
     email = serializers.EmailField()
 
     password = serializers.CharField(
@@ -170,9 +287,7 @@ class AdminUserSerializer(serializers.Serializer):
         min_length=8
     )
 
-    role = serializers.ChoiceField(
-        choices=["Manager", "Client"]
-    )
+    role = serializers.ChoiceField(choices=["Manager", "Client"])
 
     client_ids = serializers.ListField(
         child=serializers.IntegerField(),
@@ -213,30 +328,50 @@ class AdminUserSerializer(serializers.Serializer):
                 "password": "Password is required when creating a user."
             })
 
-        role_name = attrs.get(
-            "role",
-            self.instance.memberships.first().role.name
-            if self.instance and self.instance.memberships.exists()
-            else None
+        current_memberships = (
+            self.instance.memberships.select_related(
+                "role", "client", "workspace_client__workspace"
+            )
+            if self.instance else Membership.objects.none()
         )
 
-        client_ids = attrs.get(
-            "client_ids",
-            list(
-                self.instance.memberships
-                .filter(client__isnull=False)
-                .values_list("client_id", flat=True)
-            ) if self.instance else []
+        current_membership = current_memberships.first()
+
+        role_name = attrs.get(
+            "role",
+            current_membership.role.name if current_membership else None
         )
+
+        if "client_ids" in attrs:
+            client_ids = attrs["client_ids"]
+        elif self.instance:
+            client_ids = []
+
+            for membership in current_memberships:
+                if membership.client_id:
+                    client_ids.append(membership.client_id)
+                elif membership.workspace_client_id:
+                    client_ids.append(
+                        membership.workspace_client.workspace_id
+                    )
+
+            client_ids = list(dict.fromkeys(client_ids))
+        else:
+            client_ids = []
 
         if role_name == "Client" and len(client_ids) != 1:
             raise serializers.ValidationError({
-                "client_ids": "A Client account must have exactly one client workspace."
+                "client_ids": "A Client account must have exactly one workspace."
             })
 
         if role_name == "Manager" and not client_ids:
             raise serializers.ValidationError({
-                "client_ids": "A Manager must be assigned to at least one client workspace."
+                "client_ids": "A Manager must be assigned to at least one workspace."
+            })
+
+        if len(client_ids) != len(set(client_ids)):
+            raise serializers.ValidationError({
+                "client_ids": "Duplicate workspace selections are not allowed."
             })
 
         request = self.context.get("request")
@@ -244,7 +379,8 @@ class AdminUserSerializer(serializers.Serializer):
         admin_membership = Membership.objects.filter(
             user=request.user,
             role__name__iexact="Admin",
-            client__isnull=True
+            client__isnull=True,
+            workspace_client__isnull=True
         ).select_related("agency").first()
 
         if not admin_membership:
@@ -257,12 +393,12 @@ class AdminUserSerializer(serializers.Serializer):
         clients = Client.objects.filter(
             id__in=client_ids,
             agency=agency,
-            is_active=True,
+            is_active=True
         )
 
-        if clients.count() != len(set(client_ids)):
+        if clients.count() != len(client_ids):
             raise serializers.ValidationError({
-                "client_ids": "One or more selected clients are invalid."
+                "client_ids": "One or more selected workspaces are invalid."
             })
 
         attrs["_agency"] = agency
@@ -280,25 +416,58 @@ class AdminUserSerializer(serializers.Serializer):
                 "role": f"{role_name} role does not exist. Create it first."
             })
 
+        # Preserve an existing WorkspaceClient when updating a Client user.
+        existing_client_membership = (
+            Membership.objects.filter(
+                user=user,
+                role__name__iexact="Client",
+                workspace_client__isnull=False
+            )
+            .select_related("workspace_client")
+            .first()
+        )
+
+        workspace_client = (
+            existing_client_membership.workspace_client
+            if existing_client_membership else None
+        )
+
         Membership.objects.filter(user=user).delete()
 
         if role_name == "Manager":
-            for client in clients:
+            for workspace in clients:
                 Membership.objects.create(
                     user=user,
                     agency=agency,
-                    client=client,
+                    client=workspace,
                     role=role
                 )
 
         elif role_name == "Client":
+            workspace = clients[0]
+
+            if workspace_client:
+                workspace_client.workspace = workspace
+                workspace_client.name = user.get_full_name() or user.username
+                workspace_client.email = user.email
+                workspace_client.is_active = user.is_active
+                workspace_client.save()
+            else:
+                workspace_client = WorkspaceClient.objects.create(
+                    workspace=workspace,
+                    name=user.get_full_name() or user.username,
+                    email=user.email,
+                    is_active=user.is_active
+                )
+
             Membership.objects.create(
                 user=user,
                 agency=agency,
-                client=clients[0],
+                workspace_client=workspace_client,
                 role=role
             )
 
+    @transaction.atomic
     def create(self, validated_data):
         full_name = validated_data.pop("full_name")
         password = validated_data.pop("password")
@@ -311,48 +480,39 @@ class AdminUserSerializer(serializers.Serializer):
 
         name_parts = full_name.strip().split(maxsplit=1)
 
-        first_name = name_parts[0]
-        last_name = name_parts[1] if len(name_parts) > 1 else ""
-
         user = User.objects.create_user(
             username=validated_data["username"],
             email=validated_data["email"],
             password=password,
-            first_name=first_name,
-            last_name=last_name,
+            first_name=name_parts[0],
+            last_name=name_parts[1] if len(name_parts) > 1 else "",
             is_active=validated_data.get("is_active", True)
         )
 
-        self._save_memberships(
-            user,
-            role_name,
-            agency,
-            clients
-        )
+        self._save_memberships(user, role_name, agency, clients)
 
         return user
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         full_name = validated_data.pop("full_name", None)
         password = validated_data.pop("password", None)
 
+        current_membership = instance.memberships.first()
+
         role_name = validated_data.pop(
             "role",
-            instance.memberships.first().role.name
+            current_membership.role.name if current_membership else None
         )
 
         clients = validated_data.pop(
             "_clients",
-            list(
-                Client.objects.filter(
-                    memberships__user=instance
-                ).distinct()
-            )
+            None
         )
 
         agency = validated_data.pop(
             "_agency",
-            instance.memberships.first().agency
+            current_membership.agency if current_membership else None
         )
 
         validated_data.pop("client_ids", None)
@@ -367,11 +527,9 @@ class AdminUserSerializer(serializers.Serializer):
         instance.username = validated_data.get(
             "username", instance.username
         )
-
         instance.email = validated_data.get(
             "email", instance.email
         )
-
         instance.is_active = validated_data.get(
             "is_active", instance.is_active
         )
@@ -381,30 +539,53 @@ class AdminUserSerializer(serializers.Serializer):
 
         instance.save()
 
-        self._save_memberships(
-            instance,
-            role_name,
-            agency,
-            clients
-        )
+        # If workspace IDs were not supplied, preserve existing assignments.
+        if clients is None:
+            clients = []
+
+            for membership in instance.memberships.select_related(
+                "client", "workspace_client__workspace"
+            ):
+                if membership.client_id:
+                    clients.append(membership.client)
+                elif membership.workspace_client_id:
+                    clients.append(
+                        membership.workspace_client.workspace
+                    )
+
+            clients = list({client.id: client for client in clients}.values())
+
+        if role_name and agency and clients:
+            self._save_memberships(
+                instance,
+                role_name,
+                agency,
+                clients
+            )
 
         return instance
 
     def to_representation(self, instance):
         memberships = list(
             instance.memberships.select_related(
-                "role", "client"
+                "role", "client", "workspace_client__workspace"
             ).all()
         )
 
-        clients = [
-            {
-                "id": membership.client.id,
-                "name": membership.client.name
-            }
-            for membership in memberships
-            if membership.client
-        ]
+        clients = []
+
+        for membership in memberships:
+            if membership.client_id:
+                clients.append({
+                    "id": membership.client.id,
+                    "name": membership.client.name
+                })
+
+            elif membership.workspace_client_id:
+                clients.append({
+                    "id": membership.workspace_client.workspace.id,
+                    "name": membership.workspace_client.workspace.name
+                })
 
         role = (
             memberships[0].role.name
@@ -420,7 +601,6 @@ class AdminUserSerializer(serializers.Serializer):
             "clients": clients,
             "is_active": instance.is_active,
         }
-
 # -----------------------------
 # Brand Profile Serializer
 # -----------------------------
