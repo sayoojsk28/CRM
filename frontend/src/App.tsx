@@ -43,6 +43,8 @@ import ManagerCampaignDetailsPage from "@/pages/manager/CampaignDetailsPage";
 import ContentPlanningPage from "@/pages/manager/ContentPlanningPage";
 import ContentCalendarPage from "@/pages/manager/ContentCalendarPage";
 import ClientDashboard from "@/pages/client/ClientDashboard";
+import CheckPosts from "@/pages/client/CheckPosts";
+import ApprovalsPage from "@/pages/manager/ApprovalsPage";
 
 export default function App() {
   return (
@@ -136,13 +138,19 @@ export default function App() {
   path="/manager/content-calendar"
   element={<ContentCalendarPage />}
 />
+<Route
+  path="/manager/approvals"
+  element={<ApprovalsPage />}
+/>
         </Route>
       </Route>
 
       {/* CLIENT PROTECTED ROUTES */}
+{/* CLIENT PROTECTED ROUTES */}
 <Route element={<ProtectedRoute allowedRoles={["Client"]} />}>
   <Route element={<AppLayout />}>
     <Route path="/client" element={<ClientDashboard />} />
+    <Route path="/client/check-posts" element={<CheckPosts />} />
   </Route>
 </Route>
 

@@ -363,10 +363,16 @@ class ContentPlan(models.Model):
 class Post(models.Model):
 
     STATUS_CHOICES = [
-        ("draft", "Draft"),
-        ("pending_approval", "Pending Approval"),
-        ("approved", "Approved"),
+    ("draft", "Draft"),
+    ("pending_approval", "Pending Approval"),
+    ("approved", "Approved"),
+    ("declined", "Declined"),
     ]
+
+    decline_reason = models.TextField(
+        blank=True,
+        null=True
+    )
 
     PLATFORM_CHOICES = [
         ("instagram", "Instagram"),
@@ -376,6 +382,14 @@ class Post(models.Model):
     client = models.ForeignKey(
         Client,
         on_delete=models.CASCADE,
+        related_name="posts"
+    )
+
+    workspace_client = models.ForeignKey(
+        "WorkspaceClient",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="posts"
     )
 
@@ -425,5 +439,46 @@ class Post(models.Model):
     def __str__(self):
         return f"Post - {self.client.name} - {self.manager}"
 
+class Notification(models.Model):
+    NOTIFICATION_TYPES = [
+    ("post_submitted", "Post Submitted for Approval"),
+    ("post_approved", "Post Approved"),
+    ("post_declined", "Post Declined"),
+]
 
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications"
+    )
+
+    workspace_client = models.ForeignKey(
+        WorkspaceClient,
+        on_delete=models.CASCADE,
+        related_name="notifications"
+    )
+
+    post = models.ForeignKey(
+        Post,
+        on_delete=models.CASCADE,
+        related_name="notifications"
+    )
+
+    notification_type = models.CharField(
+        max_length=50,
+        choices=NOTIFICATION_TYPES
+    )
+
+    title = models.CharField(max_length=255)
+    message = models.TextField()
+
+    is_read = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.title} - {self.recipient}"
 

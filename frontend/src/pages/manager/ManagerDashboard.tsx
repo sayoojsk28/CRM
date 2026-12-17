@@ -107,16 +107,18 @@ const managerOptions = [
     light: "bg-amber-50 text-amber-600",
     path: "/manager/tasks",
   },
+
   {
-    number: "10",
-    title: "Content Approval",
-    description:
-      "Review client feedback, manage revisions and track content approvals.",
-    icon: CheckCircleIcon,
-    accent: "bg-emerald-500",
-    light: "bg-emerald-50 text-emerald-600",
-    path: "/manager/approvals",
-  },
+  number: "10",
+  title: "View Approved & Declined Posts",
+  description:
+    "Review client-approved posts, view decline feedback and manage post revisions.",
+  icon: CheckCircleIcon,
+  accent: "bg-emerald-500",
+  light: "bg-emerald-50 text-emerald-600",
+  path: "/manager/approvals",
+},
+
   {
     number: "11",
     title: "Publishing Management",

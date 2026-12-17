@@ -5,8 +5,6 @@ from .views import (
     AgencyDetailAPIView,
     CampaignPostDetailAPIView,
     CampaignPostListCreateAPIView,
-    ClientListCreateAPIView,
-    ClientDetailAPIView,
     LoginAPIView,
     AdminUserListCreateAPIView,
     AdminUserDetailAPIView,
@@ -20,6 +18,15 @@ from .views import (
     CampaignDetailAPIView,
     ContentPlanListCreateAPIView,
     ContentPlanDetailAPIView,
+    WorkspaceClientsAPIView,
+    NotificationListAPIView,
+    NotificationReadAPIView,
+    NotificationReadAllAPIView,
+    ClientListCreateAPIView,
+    ClientDetailAPIView,
+    ClientPostApproveAPIView,
+    ClientPostDeclineAPIView,
+    ClientPostListAPIView,
     
 )
 
@@ -59,35 +66,35 @@ urlpatterns = [
         name="my-workspaces",
     ),
     path(
-    "clients/<int:pk>/",
-    ClientDetailAPIView.as_view(),
-    name="client-detail"
+        "clients/<int:pk>/",
+        ClientDetailAPIView.as_view(),
+        name="client-detail"
     ),
     path(
-    "clients/<int:client_id>/brand-profile/",
-    BrandProfileAPIView.as_view(),
-    name="brand-profile",
+        "clients/<int:client_id>/brand-profile/",
+        BrandProfileAPIView.as_view(),
+        name="brand-profile",
     ),
     path(
-    "clients/<int:client_id>/social-accounts/",
-    ManagerSocialMediaAccountAPIView.as_view(),
-    name="social-account-list-create"
+        "clients/<int:client_id>/social-accounts/",
+        ManagerSocialMediaAccountAPIView.as_view(),
+        name="social-account-list-create"
     ),
     path(
-    "clients/<int:client_id>/social-accounts/<int:account_id>/",
-    ManagerSocialMediaAccountDetailAPIView.as_view(),
-    name="social-account-detail"
+        "clients/<int:client_id>/social-accounts/<int:account_id>/",
+        ManagerSocialMediaAccountDetailAPIView.as_view(),
+        name="social-account-detail"
     ),
     path(
-    "clients/<int:client_id>/posts/",
-    ManagerPostListCreateAPIView.as_view(),
-    name="manager-post-list-create"
+        "clients/<int:client_id>/posts/",
+        ManagerPostListCreateAPIView.as_view(),
+        name="manager-post-list-create"
     ),
 
     path(
-    "clients/<int:client_id>/posts/<int:post_id>/",
-    ManagerPostDetailAPIView.as_view(),
-    name="manager-post-detail"
+        "clients/<int:client_id>/posts/<int:post_id>/",
+        ManagerPostDetailAPIView.as_view(),
+        name="manager-post-detail"
     ),
     path(
         "clients/<int:client_id>/campaigns/",
@@ -124,4 +131,39 @@ urlpatterns = [
 #     WorkspaceClientsAPIView.as_view(),
 #     name="workspace-clients",
 # ),
+    path(
+    "workspaces/<int:workspace_id>/clients/",
+    WorkspaceClientsAPIView.as_view(),
+    name="workspace-clients",
+    ),
+    path(
+        "notifications/",
+        NotificationListAPIView.as_view(),
+        name="notification-list",
+    ),
+    path(
+        "notifications/<int:pk>/read/",
+        NotificationReadAPIView.as_view(),
+        name="notification-read",
+    ),
+    path(
+        "notifications/read-all/",
+        NotificationReadAllAPIView.as_view(),
+        name="notification-read-all",
+    ),
+    path(
+    "client/posts/",
+    ClientPostListAPIView.as_view(),
+    name="client-post-list"
+),
+    path(
+    "client/posts/<int:post_id>/approve/",
+    ClientPostApproveAPIView.as_view(),
+    name="client-post-approve"
+),
+path(
+    "client/posts/<int:post_id>/decline/",
+    ClientPostDeclineAPIView.as_view(),
+    name="client-post-decline"
+),
 ]  

@@ -229,6 +229,20 @@ export async function getMyWorkspaces(): Promise<ClientWorkspace[]> {
   return handleResponse<ClientWorkspace[]>(response);
 }
 
+export const getWorkspaceClients = async (
+  workspaceId: number
+): Promise<WorkspaceClient[]> => {
+  const response = await fetch(
+    `${API_URL}/workspaces/${workspaceId}/clients/`,
+    {
+      method: "GET",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return handleResponse(response);
+};
+
 export async function getBrandProfile(
   clientId: number
 ): Promise<BrandProfile | null> {
@@ -371,23 +385,28 @@ export interface Post {
   id: number;
   client: number;
   manager: number;
+  workspace_client: number;
+  campaign?: number | null;
+  campaign_name?: string | null;
   social_accounts: number[];
   content: string;
   hashtags: string;
   media: string | null;
   platforms: ("instagram" | "facebook")[];
-  status: "draft" | "pending_approval" | "approved";
+  status: "draft" | "pending_approval" | "approved" | "declined";
+  decline_reason: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export interface PostPayload {
+  workspace_client: number;
   social_accounts: number[];
   content: string;
   hashtags: string;
   media?: File | null;
   platforms: ("instagram" | "facebook")[];
-  status: "draft" | "pending_approval" | "approved";
+  status: "draft" | "pending_approval" | "approved" | "declined";
 }
 
 // Multipart headers for image/video uploads
@@ -405,6 +424,12 @@ function getMultipartHeaders(): HeadersInit {
 
 function createPostFormData(payload: Partial<PostPayload>): FormData {
   const formData = new FormData();
+  if (payload.workspace_client !== undefined) {
+  formData.append(
+    "workspace_client",
+    String(payload.workspace_client)
+  );
+}
 
   if (payload.social_accounts !== undefined) {
     payload.social_accounts.forEach((id) => {
@@ -498,6 +523,53 @@ export async function deletePost(
   if (!response.ok) {
     await handleResponse<unknown>(response);
   }
+}
+
+// Client Post Approval
+
+export async function getClientPendingPosts(): Promise<Post[]> {
+  const response = await fetch(`${API_URL}/client/posts/`, {
+    headers: getAuthHeaders(),
+  });
+
+  return handleResponse<Post[]>(response);
+}
+
+export async function approveClientPost(postId: number): Promise<{
+  detail: string;
+  post_id: number;
+  status: string;
+}> {
+  const response = await fetch(
+    `${API_URL}/client/posts/${postId}/approve/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return handleResponse(response);
+}
+
+export async function declineClientPost(
+  postId: number,
+  reason: string
+): Promise<{
+  detail: string;
+  post_id: number;
+  status: string;
+  decline_reason: string;
+}> {
+  const response = await fetch(
+    `${API_URL}/client/posts/${postId}/decline/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ reason }),
+    }
+  );
+
+  return handleResponse(response);
 }
 
 
@@ -788,4 +860,60 @@ export async function deleteContentPlan(
   if (!response.ok) {
     await handleResponse<unknown>(response);
   }
+}
+
+export interface WorkspaceClient {
+  id: number;
+  workspace: number;
+  name: string;
+  email: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+// Notifications
+
+export interface Notification {
+  id: number;
+  workspace_client: number;
+  post: number;
+  notification_type:
+  | "post_submitted"
+  | "post_approved"
+  | "post_declined";
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export async function getNotifications(): Promise<Notification[]> {
+  const response = await fetch(`${API_URL}/notifications/`, {
+    headers: getAuthHeaders(),
+  });
+
+  return handleResponse<Notification[]>(response);
+}
+
+export async function markNotificationAsRead(
+  notificationId: number
+): Promise<void> {
+  const response = await fetch(
+    `${API_URL}/notifications/${notificationId}/read/`,
+    {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  await handleResponse<unknown>(response);
+}
+
+export async function markAllNotificationsAsRead(): Promise<void> {
+  const response = await fetch(`${API_URL}/notifications/read-all/`, {
+    method: "PATCH",
+    headers: getAuthHeaders(),
+  });
+
+  await handleResponse<unknown>(response);
 }

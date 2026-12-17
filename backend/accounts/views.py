@@ -2,6 +2,8 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction , models
 from django.shortcuts import get_object_or_404
+# from requests import post
+from django.db import transaction
 
 from rest_framework import generics, status
 from rest_framework.generics import ListAPIView
@@ -9,14 +11,17 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.exceptions import PermissionDenied
+from rest_framework import serializers
 
 from drf_spectacular.utils import extend_schema,OpenApiRequest
 from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema, OpenApiResponse
 
 
 from .models import (
     Agency, Client, Membership, BrandProfile,
-    SocialMediaAccount, Post, Campaign,ContentPlan
+    SocialMediaAccount, Post, Campaign,ContentPlan, WorkspaceClient,Notification
 )
 
 from .serializers import (
@@ -29,10 +34,40 @@ from .serializers import (
     PostSerializer,
     CampaignSerializer,
     ContentPlanSerializer,
+    WorkspaceClientSerializer,
+    NotificationSerializer,
 )
 
 
+
 User = get_user_model()
+
+
+def create_post_approval_notification(post):
+    if not post.workspace_client_id:
+        return
+
+    client_memberships = Membership.objects.filter(
+        workspace_client=post.workspace_client,
+        role__name__iexact="Client"
+    ).select_related("user")
+
+    notifications = [
+        Notification(
+            recipient=membership.user,
+            workspace_client=post.workspace_client,
+            post=post,
+            notification_type="post_submitted",
+            title="New Post for Approval",
+            message=(
+                f"{post.manager} has submitted a new post "
+                "for your approval."
+            )
+        )
+        for membership in client_memberships
+    ]
+
+    Notification.objects.bulk_create(notifications)
 
 
 # -----------------------------
@@ -664,8 +699,25 @@ class ManagerPostDetailAPIView(APIView):
             }
         )
 
+        previous_status = post.status
+
         serializer.is_valid(raise_exception=True)
         serializer.save()
+
+# Clear previous decline feedback when resubmitting
+        if (
+            previous_status == "declined"
+            and post.status == "pending_approval"
+            ):
+            post.decline_reason = ""
+            post.save(update_fields=["decline_reason", "updated_at"])
+
+# Notify client when a post is submitted for approval
+        if (
+            previous_status in ["draft", "declined"]
+            and post.status == "pending_approval"
+        ):
+            create_post_approval_notification(post)
 
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -1045,8 +1097,23 @@ class CampaignPostDetailAPIView(APIView):
             }
         )
 
+        previous_status = post.status
+
         serializer.is_valid(raise_exception=True)
         serializer.save()
+
+        if (
+            previous_status == "declined"
+            and post.status == "pending_approval"
+            ):
+            post.decline_reason = ""
+            post.save(update_fields=["decline_reason", "updated_at"])
+
+        if (
+            previous_status in ["draft", "declined"]
+            and post.status == "pending_approval"
+        ):
+            create_post_approval_notification(post)
 
         return Response(serializer.data)
 
@@ -1259,16 +1326,218 @@ class ContentPlanDetailAPIView(APIView):
             status=status.HTTP_204_NO_CONTENT
         )
 
-# class WorkspaceClientsAPIView(ListAPIView):
-#     serializer_class = ClientSerializer
-#     permission_classes = [IsManagerOrClient]
+class WorkspaceClientsAPIView(ListAPIView):
+    serializer_class = WorkspaceClientSerializer
+    permission_classes = [IsManagerOrClient]
 
-#     def get_queryset(self):
-#         agency_id = self.kwargs["agency_id"]
+    def get_queryset(self):
+        workspace_id = self.kwargs["workspace_id"]
 
-#         return Client.objects.filter(
-#             agency_id=agency_id,
-#             memberships__user=self.request.user,
-#             memberships__role__name__iexact="Manager",
-#             is_active=True,
-#         ).distinct().order_by("name")
+        return WorkspaceClient.objects.filter(
+            workspace_id=workspace_id,
+            workspace__memberships__user=self.request.user,
+            workspace__memberships__role__name="Manager",
+            is_active=True,
+        ).distinct().order_by("name")
+
+
+class NotificationListAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        notifications = Notification.objects.filter(
+            recipient=request.user
+        ).select_related(
+            "workspace_client", "post"
+        ).order_by("-created_at")
+
+        serializer = NotificationSerializer(
+            notifications,
+            many=True
+        )
+
+        return Response(serializer.data)
+
+class NotificationReadAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        notification = get_object_or_404(
+            Notification,
+            pk=pk,
+            recipient=request.user
+        )
+
+        notification.is_read = True
+        notification.save(update_fields=["is_read"])
+
+        return Response({
+            "message": "Notification marked as read."
+        })
+
+class NotificationReadAllAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        Notification.objects.filter(
+            recipient=request.user,
+            is_read=False
+        ).update(is_read=True)
+
+        return Response({
+            "message": "All notifications marked as read."
+        })
+
+class ClientPostBaseAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get_workspace_clients(self, request):
+        memberships = Membership.objects.filter(
+            user=request.user,
+            role__name__iexact="Client"
+        ).select_related("workspace_client")
+
+        workspace_client_ids = memberships.values_list(
+            "workspace_client_id",
+            flat=True
+        )
+
+        return workspace_client_ids
+
+
+class ClientPostListAPIView(ClientPostBaseAPIView):
+
+    def get(self, request):
+        workspace_client_ids = self.get_workspace_clients(request)
+
+        posts = Post.objects.filter(
+            workspace_client_id__in=workspace_client_ids,
+            status="pending_approval"
+        ).select_related(
+            "client",
+            "manager",
+            "workspace_client",
+            "campaign"
+        ).prefetch_related(
+            "social_accounts"
+        ).order_by("-created_at")
+
+        serializer = PostSerializer(
+            posts,
+            many=True,
+            context={"request": request}
+        )
+
+        return Response(serializer.data)
+
+
+class ClientPostApproveAPIView(ClientPostBaseAPIView):
+
+    @transaction.atomic
+    def post(self, request, post_id):
+        workspace_client_ids = self.get_workspace_clients(request)
+
+        post = get_object_or_404(
+            Post.objects.select_for_update(),
+            pk=post_id,
+            workspace_client_id__in=workspace_client_ids
+        )
+
+        if post.status != "pending_approval":
+            return Response(
+                {"detail": "This post is no longer pending approval."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        post.status = "approved"
+        post.decline_reason = ""
+        post.save(update_fields=[
+            "status",
+            "decline_reason",
+            "updated_at"
+        ])
+
+        Notification.objects.create(
+            recipient=post.manager,
+            workspace_client=post.workspace_client,
+            post=post,
+            notification_type="post_approved",
+            title="Post Approved",
+            message=(
+                f"Your post #{post.id} has been approved "
+                f"by {request.user.get_full_name()}."
+            )
+        )
+
+        return Response({
+            "detail": "Post approved successfully. Manager has been notified.",
+            "post_id": post.id,
+            "status": post.status
+        })
+
+class ClientPostDeclineSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        required=True,
+        allow_blank=False
+    )
+
+class ClientPostDeclineAPIView(ClientPostBaseAPIView):
+
+    @extend_schema(
+        request=ClientPostDeclineSerializer,
+        responses={
+            200: OpenApiResponse(description="Post declined successfully"),
+            400: OpenApiResponse(description="Invalid request")
+        }
+    )
+    @transaction.atomic
+    def post(self, request, post_id):
+        workspace_client_ids = self.get_workspace_clients(request)
+
+        post = get_object_or_404(
+            Post.objects.select_for_update(),
+            pk=post_id,
+            workspace_client_id__in=workspace_client_ids
+        )
+
+        if post.status != "pending_approval":
+            return Response(
+                {"detail": "Only pending posts can be declined."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        reason = request.data.get("reason", "").strip()
+
+        if not reason:
+            return Response(
+                {"reason": "Please provide a decline reason."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        post.status = "declined"
+        post.decline_reason = reason
+        post.save(update_fields=[
+            "status",
+            "decline_reason",
+            "updated_at"
+        ])
+
+        Notification.objects.create(
+            recipient=post.manager,
+            workspace_client=post.workspace_client,
+            post=post,
+            notification_type="post_declined",
+            title="Post Declined",
+            message=(
+                f"Your post #{post.id} has been declined "
+                f"by {request.user.get_full_name()}.\n"
+                f"Reason: {reason}"
+            )
+        )
+
+        return Response({
+            "detail": "Post declined successfully. Manager has been notified.",
+            "post_id": post.id,
+            "status": post.status,
+            "decline_reason": post.decline_reason
+        })

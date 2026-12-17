@@ -8,6 +8,7 @@ import {
 
 import {
   getMyWorkspaces,
+  getWorkspaceClients,
   getSocialMediaAccounts,
   getPosts,
   getCampaignPosts,
@@ -16,6 +17,7 @@ import {
   createCampaignPost,
   updateCampaignPost,
   type ClientWorkspace,
+  type WorkspaceClient,
   type SocialMediaAccount,
   type Post,
   type PostPayload,
@@ -35,6 +37,9 @@ export default function CreatePost() {
   const [workspaces, setWorkspaces] = useState<ClientWorkspace[]>([]);
   const [selectedWorkspace, setSelectedWorkspace] = useState("");
 
+  const [workspaceClients, setWorkspaceClients] = useState<WorkspaceClient[]>([]);
+  const [selectedWorkspaceClient, setSelectedWorkspaceClient] = useState("");
+
   const [socialAccounts, setSocialAccounts] = useState<SocialMediaAccount[]>([]);
   const [selectedAccounts, setSelectedAccounts] = useState<number[]>([]);
 
@@ -45,9 +50,13 @@ export default function CreatePost() {
   const [existingPost, setExistingPost] = useState<Post | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [loadingWorkspaceClients, setLoadingWorkspaceClients] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [status, setStatus] = useState<
+    "draft" | "pending_approval" |"approved" | "declined"
+  >("draft");
 
   // Load manager workspaces
   useEffect(() => {
@@ -83,6 +92,50 @@ export default function CreatePost() {
     loadWorkspaces();
   }, [clientId]);
 
+  // Load Workspace Clients whenever workspace changes
+  useEffect(() => {
+    async function loadWorkspaceClients() {
+      if (!selectedWorkspace) {
+        setWorkspaceClients([]);
+        setSelectedWorkspaceClient("");
+        return;
+      }
+
+      try {
+        setLoadingWorkspaceClients(true);
+        setWorkspaceClients([]);
+        setSelectedWorkspaceClient("");
+
+        const data = await getWorkspaceClients(Number(selectedWorkspace));
+        setWorkspaceClients(data);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load workspace clients."
+        );
+      } finally {
+        setLoadingWorkspaceClients(false);
+      }
+    }
+
+    loadWorkspaceClients();
+  }, [selectedWorkspace]);
+
+  // Set existing post's Workspace Client after clients are loaded
+  useEffect(() => {
+    if (!isEditMode || !existingPost || workspaceClients.length === 0) {
+      return;
+    }
+
+    const existingClient = workspaceClients.find(
+      (client) => client.id === existingPost.workspace_client
+    );
+
+    if (existingClient) {
+      setSelectedWorkspaceClient(String(existingClient.id));
+    }
+  }, [isEditMode, existingPost, workspaceClients]);
   // Load social accounts whenever workspace changes
   useEffect(() => {
     async function loadAccounts() {
@@ -129,6 +182,8 @@ export default function CreatePost() {
         setHashtags(post.hashtags);
         setPlatforms(post.platforms);
         setSelectedAccounts(post.social_accounts);
+        setSelectedWorkspaceClient(String(post.workspace_client));
+        setStatus(post.status);
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Unable to load post."
@@ -187,6 +242,11 @@ export default function CreatePost() {
       return;
     }
 
+    if (!selectedWorkspaceClient) {
+      setError("Please select a workspace client.");
+      return;
+    }
+
     if (platforms.length === 0) {
       setError("Please select at least one platform.");
       return;
@@ -203,11 +263,12 @@ export default function CreatePost() {
     }
 
     const payload: PostPayload = {
+      workspace_client: Number(selectedWorkspaceClient),
       social_accounts: selectedAccounts,
       content: content.trim(),
       hashtags: hashtags.trim(),
       platforms,
-      status: "draft",
+      status: isEditMode ? status : "draft",
       ...(media ? { media } : {}),
     };
 
@@ -313,6 +374,45 @@ export default function CreatePost() {
             {workspaces.map((workspace: ClientWorkspace) => (
               <option key={workspace.id} value={workspace.id}>
                 {workspace.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Workspace Client */}
+        <div>
+          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Workspace Client
+          </label>
+
+          <select
+            value={selectedWorkspaceClient}
+            onChange={(event) =>
+              setSelectedWorkspaceClient(event.target.value)
+            }
+            disabled={
+              !selectedWorkspace ||
+              loadingWorkspaceClients ||
+              workspaceClients.length === 0
+            }
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+          >
+            <option value="">
+              {loadingWorkspaceClients
+                ? "Loading clients..."
+                : !selectedWorkspace
+                  ? "Select a workspace first"
+                  : workspaceClients.length === 0
+                    ? "No active clients in this workspace"
+                    : "Select client"}
+            </option>
+
+            {workspaceClients.map((workspaceClient) => (
+              <option
+                key={workspaceClient.id}
+                value={workspaceClient.id}
+              >
+                {workspaceClient.name} ({workspaceClient.email})
               </option>
             ))}
           </select>
@@ -435,18 +535,30 @@ export default function CreatePost() {
         </div>
 
         {/* Status */}
+        {/* Status */}
         <div>
           <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-            Status
+          Status
           </label>
 
-          <input
-            type="text"
-            value="Draft"
-            readOnly
-            className="w-full rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 text-sm dark:border-gray-700 dark:bg-gray-800"
-          />
-        </div>
+          <select
+            value={status}
+            onChange={(event) =>
+              setStatus(
+                event.target.value as
+                  | "draft"
+                  | "pending_approval"
+                  | "approved"
+                )
+              }
+              disabled={!isEditMode}
+              className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+        >
+              <option value="draft">Draft</option>
+              <option value="pending_approval">Pending Approval</option>
+              <option value="approved">Approved</option>
+            </select>
+          </div>
 
         {/* Actions */}
         <div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-5 dark:border-gray-700">
@@ -468,7 +580,7 @@ export default function CreatePost() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || loadingWorkspaceClients}
             className="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50"
           >
             {submitting

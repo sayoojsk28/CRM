@@ -16,6 +16,7 @@ from .models import (
     ContentPlan,
     WorkspaceClient,
 )
+from .models import Notification
 
 
 User = get_user_model()
@@ -666,6 +667,7 @@ class SocialMediaAccountSerializer(serializers.ModelSerializer):
 
 
 
+
 class PostSerializer(serializers.ModelSerializer):
 
     social_accounts = serializers.PrimaryKeyRelatedField(
@@ -681,6 +683,11 @@ class PostSerializer(serializers.ModelSerializer):
         allow_null=True
     )
 
+    workspace_client = serializers.PrimaryKeyRelatedField(
+        queryset=WorkspaceClient.objects.all(),
+        required=True
+    )
+
     platforms = serializers.ListField(
         child=serializers.ChoiceField(
             choices=["instagram", "facebook"]
@@ -694,12 +701,24 @@ class PostSerializer(serializers.ModelSerializer):
         allow_null=True
     )
 
+    campaign_name = serializers.CharField(
+        source="campaign.name",
+        read_only=True,
+        allow_null=True
+    )
+
+    decline_reason = serializers.CharField(
+        read_only=True,
+        allow_null=True
+    )
+
     class Meta:
         model = Post
         fields = [
             "id",
             "client",
             "manager",
+            "workspace_client",
             "campaign",
             "social_accounts",
             "content",
@@ -709,6 +728,8 @@ class PostSerializer(serializers.ModelSerializer):
             "status",
             "created_at",
             "updated_at",
+            "campaign_name",
+            "decline_reason",
         ]
 
         read_only_fields = [
@@ -731,7 +752,7 @@ class PostSerializer(serializers.ModelSerializer):
                     [item.strip() for item in account_ids[0].split(",")]
                 )
 
-        # Empty media field should not overwrite existing media on PATCH
+            # Empty media field should not overwrite existing media on PATCH
             if self.instance and self.partial:
                 if not data.get("media"):
                     data.pop("media", None)
@@ -810,6 +831,30 @@ class PostSerializer(serializers.ModelSerializer):
                 "Client workspace context is required."
             )
 
+        workspace_client = attrs.get(
+            "workspace_client",
+            self.instance.workspace_client if self.instance else None
+        )
+
+        if not workspace_client:
+            raise serializers.ValidationError({
+                "workspace_client": "Please select a workspace client."
+            })
+
+        if workspace_client.workspace_id != client.id:
+            raise serializers.ValidationError({
+                "workspace_client": (
+                    "Selected client does not belong to this workspace."
+                )
+            })
+
+        if not workspace_client.is_active:
+            raise serializers.ValidationError({
+                "workspace_client": (
+                    "Inactive workspace clients cannot be selected."
+                )
+            })
+
         campaign = attrs.get(
             "campaign",
             self.instance.campaign if self.instance else None
@@ -847,8 +892,13 @@ class PostSerializer(serializers.ModelSerializer):
                     "Inactive social accounts cannot be selected."
                 })
 
+        platforms = attrs.get(
+            "platforms",
+            self.instance.platforms if self.instance else []
+        )
+
         for account in social_accounts:
-            if account.platform not in attrs.get("platforms", []):
+            if account.platform not in platforms:
                 raise serializers.ValidationError({
                     "social_accounts": (
                         "Selected account platform must be included "
@@ -905,3 +955,30 @@ class CampaignSerializer(serializers.ModelSerializer):
             })
 
         return attrs
+
+class WorkspaceClientSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorkspaceClient
+        fields = [
+            "id",
+            "workspace",
+            "name",
+            "email",
+            "is_active",
+            "created_at",
+        ]
+
+class NotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notification
+        fields = [
+            "id",
+            "workspace_client",
+            "post",
+            "notification_type",
+            "title",
+            "message",
+            "is_read",
+            "created_at",
+        ]
+        read_only_fields = fields
