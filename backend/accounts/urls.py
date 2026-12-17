@@ -8,6 +8,7 @@ from .views import (
     LoginAPIView,
     AdminUserListCreateAPIView,
     AdminUserDetailAPIView,
+    MetaPageSelectionAPIView,
     MyWorkspacesAPIView,
     BrandProfileAPIView,
     ManagerSocialMediaAccountAPIView,
@@ -27,6 +28,8 @@ from .views import (
     ClientPostApproveAPIView,
     ClientPostDeclineAPIView,
     ClientPostListAPIView,
+    MetaOAuthStartAPIView,
+    MetaOAuthCallbackAPIView,
     
 )
 
@@ -155,15 +158,31 @@ urlpatterns = [
     "client/posts/",
     ClientPostListAPIView.as_view(),
     name="client-post-list"
-),
+    ),
     path(
     "client/posts/<int:post_id>/approve/",
     ClientPostApproveAPIView.as_view(),
     name="client-post-approve"
-),
-path(
+    ),
+    path(
     "client/posts/<int:post_id>/decline/",
     ClientPostDeclineAPIView.as_view(),
     name="client-post-decline"
-),
+    ),
+    path(
+    "clients/<int:client_id>/social/meta/connect/",
+    MetaOAuthStartAPIView.as_view(),
+    name="meta-oauth-start"
+    ),
+    path(
+    "social/meta/callback/",
+    MetaOAuthCallbackAPIView.as_view(),
+    name="meta-oauth-callback"
+    ),
+    path(
+    "clients/<int:client_id>/social/meta/select-page/",
+    MetaPageSelectionAPIView.as_view(),
+    name="meta-page-select"
+    ),
+
 ]  

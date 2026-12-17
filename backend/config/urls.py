@@ -22,6 +22,11 @@ urlpatterns = [
         SpectacularSwaggerView.as_view(url_name="schema"),
         name="swagger-ui",
     ),
+#     path(
+#         "social/meta/callback/",
+#         MetaOAuthCallbackAPIView.as_view(),
+#         name="meta-oauth-callback"
+# ),
 ]
 if settings.DEBUG:
     urlpatterns += static(

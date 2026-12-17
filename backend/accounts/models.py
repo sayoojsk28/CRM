@@ -246,6 +246,10 @@ class SocialMediaAccount(models.Model):
     username = models.CharField(max_length=255)
     profile_url = models.URLField(blank=True)
     account_id = models.CharField(max_length=255, blank=True)
+    page_id = models.CharField(max_length=255, blank=True)
+    access_token = models.TextField(blank=True)
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    meta_user_id = models.CharField(max_length=255, blank=True)
 
     is_active = models.BooleanField(default=True)
 
@@ -254,6 +258,29 @@ class SocialMediaAccount(models.Model):
 
     def __str__(self):
         return f"{self.account_name} ({self.platform})"
+
+class MetaOAuthState(models.Model):
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE
+    )
+
+    client = models.ForeignKey(
+        Client,
+        on_delete=models.CASCADE
+    )
+
+    state = models.CharField(max_length=255, unique=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    user_access_token = models.TextField(blank=True)
+    available_pages = models.JSONField(
+    default=list,
+    blank=True
+    )
+
+    def __str__(self):
+        return f"Meta OAuth - {self.manager}"
 
 
 class Campaign(models.Model):

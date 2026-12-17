@@ -4,6 +4,15 @@ from django.db import transaction , models
 from django.shortcuts import get_object_or_404
 # from requests import post
 from django.db import transaction
+import secrets
+from urllib.parse import urlencode
+
+from django.conf import settings
+from django.urls import reverse
+from .models import MetaOAuthState
+import requests
+from django.utils import timezone
+from datetime import timedelta
 
 from rest_framework import generics, status
 from rest_framework.generics import ListAPIView
@@ -17,6 +26,8 @@ from rest_framework import serializers
 from drf_spectacular.utils import extend_schema,OpenApiRequest
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, OpenApiResponse
+from .utils import encrypt_token
+from .utils import decrypt_token
 
 
 from .models import (
@@ -486,7 +497,352 @@ class ManagerSocialMediaAccountAPIView(APIView):
             serializer.data,
             status=status.HTTP_201_CREATED
         )
+class MetaOAuthStartAPIView(APIView):
+    permission_classes = [IsAuthenticated]
 
+    def get(self, request, client_id):
+        client = get_object_or_404(
+            Client,
+            pk=client_id,
+            is_active=True
+        )
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name="Manager"
+        ).first()
+
+        if not membership:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        state = secrets.token_urlsafe(32)
+
+        MetaOAuthState.objects.create(
+            manager=request.user,
+            client=client,
+            state=state
+        )
+
+        params = {
+            "client_id": settings.META_APP_ID,
+            "redirect_uri": settings.META_REDIRECT_URI,
+            "state": state,
+            "response_type": "code",
+            "scope": (
+                "pages_show_list,"
+                "pages_read_engagement,"
+                "pages_manage_posts,"
+                "business_management,"
+                "instagram_basic,"
+                "instagram_content_publish"
+            ),
+        }
+
+        authorization_url = (
+            "https://www.facebook.com/v27.0/dialog/oauth?"
+            + urlencode(params)
+        )
+
+        return Response({
+            "authorization_url": authorization_url
+        })
+
+
+class MetaOAuthCallbackAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        code = request.query_params.get("code")
+        state_value = request.query_params.get("state")
+        error = request.query_params.get("error")
+
+        if error:
+            return Response(
+                {"detail": "Facebook authorization was cancelled or denied."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not code or not state_value:
+            return Response(
+                {"detail": "Missing authorization code or state."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        oauth_state = MetaOAuthState.objects.filter(
+            state=state_value
+        ).first()
+
+        if not oauth_state:
+            return Response(
+                {"detail": "Invalid or expired OAuth state."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Reject old OAuth attempts (10 minutes).
+        if timezone.now() - oauth_state.created_at > timedelta(minutes=10):
+            oauth_state.delete()
+            return Response(
+                {"detail": "OAuth session expired. Please try again."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        graph_url = "https://graph.facebook.com/v27.0"
+
+        try:
+            # Exchange authorization code for short-lived user token.
+            token_response = requests.get(
+                f"{graph_url}/oauth/access_token",
+                params={
+                    "client_id": settings.META_APP_ID,
+                    "client_secret": settings.META_APP_SECRET,
+                    "redirect_uri": settings.META_REDIRECT_URI,
+                    "code": code,
+                },
+                timeout=20
+            )
+            token_data = token_response.json()
+
+            if token_response.status_code != 200 or "access_token" not in token_data:
+                return Response(
+                    {"detail": "Failed to exchange authorization code."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            short_lived_token = token_data["access_token"]
+
+            # Exchange for long-lived user token.
+            long_token_response = requests.get(
+                f"{graph_url}/oauth/access_token",
+                params={
+                    "grant_type": "fb_exchange_token",
+                    "client_id": settings.META_APP_ID,
+                    "client_secret": settings.META_APP_SECRET,
+                    "fb_exchange_token": short_lived_token,
+                },
+                timeout=20
+            )
+            long_token_data = long_token_response.json()
+
+            if (
+                long_token_response.status_code != 200
+                or "access_token" not in long_token_data
+            ):
+                return Response(
+                    {"detail": "Failed to obtain long-lived access token."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            user_token = long_token_data["access_token"]
+
+            # Fetch Pages and their linked Instagram accounts.
+            pages_response = requests.get(
+                f"{graph_url}/me/accounts",
+                params={
+                    "fields": "id,name,access_token,instagram_business_account",
+                    "access_token": user_token,
+                },
+                timeout=20
+            )
+            pages_data = pages_response.json()
+
+            if pages_response.status_code != 200:
+                return Response(
+                    {"detail": "Could not retrieve Facebook Pages."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            pages = pages_data.get("data", [])
+
+            # Store tokens temporarily on the server.
+            oauth_state.user_access_token = encrypt_token(user_token)
+
+            oauth_state.available_pages = [
+                {
+                    "id": page.get("id"),
+                    "name": page.get("name"),
+                    "access_token": encrypt_token(page.get("access_token", "")),
+                    "instagram_business_account": page.get(
+                        "instagram_business_account"
+                    )
+                }
+                for page in pages
+            ]
+
+            oauth_state.save(
+                update_fields=[
+                    "user_access_token",
+                    "available_pages"
+                ]
+            )
+
+            return Response({
+                "detail": "Facebook authorization successful.",
+                "pages": [
+                    {
+                        "id": page.get("id"),
+                        "name": page.get("name"),
+                        "instagram_account": page.get(
+                            "instagram_business_account"
+                        )
+                    }
+                    for page in pages
+                ]
+            })
+
+        except requests.RequestException:
+            return Response(
+                {"detail": "Could not communicate with Meta."},
+                status=status.HTTP_502_BAD_GATEWAY
+            )
+
+
+class MetaPageSelectionAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, client_id):
+        client = get_object_or_404(Client, pk=client_id, is_active=True)
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name="Manager"
+        ).first()
+
+        if not membership:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        page_id = request.data.get("page_id")
+
+        if not page_id:
+            return Response(
+                {"detail": "Facebook Page ID is required."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        oauth_state = MetaOAuthState.objects.filter(
+            manager=request.user,
+            client=client
+        ).order_by("-created_at").first()
+
+        if not oauth_state:
+            return Response(
+                {"detail": "No Meta authorization session found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        selected_page = next(
+            (
+                page for page in oauth_state.available_pages
+                if page.get("id") == str(page_id)
+            ),
+            None
+        )
+
+        if not selected_page:
+            return Response(
+                {"detail": "Selected Facebook Page was not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        page_token = decrypt_token(
+            selected_page.get("access_token", "")
+        )
+
+        if not page_token:
+            return Response(
+                {"detail": "Facebook Page token is unavailable."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        graph_url = "https://graph.facebook.com/v27.0"
+
+        facebook_data = {
+            "id": selected_page["id"],
+            "name": selected_page.get("name", ""),
+        }
+
+        SocialMediaAccount.objects.update_or_create(
+            client=client,
+            manager=request.user,
+            platform="facebook",
+            account_id=selected_page["id"],
+            defaults={
+                "account_name": facebook_data["name"],
+                "username": facebook_data["name"],
+                "profile_url": (
+                    f"https://www.facebook.com/{selected_page['id']}"
+                ),
+                "page_id": selected_page["id"],
+                "access_token": encrypt_token(page_token),
+                "meta_user_id": oauth_state.manager_id,
+                "is_active": True,
+            }
+        )
+
+        instagram_account = selected_page.get(
+            "instagram_business_account"
+        )
+
+        if instagram_account and instagram_account.get("id"):
+            instagram_id = str(instagram_account["id"])
+
+            try:
+                instagram_response = requests.get(
+                    f"{graph_url}/{instagram_id}",
+                    params={
+                        "fields": "id,username",
+                        "access_token": page_token,
+                    },
+                    timeout=20
+                )
+
+                instagram_data = instagram_response.json()
+
+                if instagram_response.status_code != 200:
+                    return Response(
+                        {"detail": "Could not retrieve Instagram account details."},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                instagram_username = instagram_data.get(
+                    "username", instagram_id
+                )
+
+                SocialMediaAccount.objects.update_or_create(
+                    client=client,
+                    manager=request.user,
+                    platform="instagram",
+                    account_id=instagram_id,
+                    defaults={
+                        "account_name": instagram_username,
+                        "username": instagram_username,
+                        "profile_url": (
+                            f"https://www.instagram.com/{instagram_username}/"
+                        ),
+                        "page_id": selected_page["id"],
+                        "access_token": encrypt_token(page_token),
+                        "meta_user_id": instagram_id,
+                        "is_active": True,
+                    }
+                )
+
+            except requests.RequestException:
+                return Response(
+                    {"detail": "Could not communicate with Meta."},
+                    status=status.HTTP_502_BAD_GATEWAY
+                )
+
+        return Response(
+            {"detail": "Selected Facebook Page and linked Instagram account saved successfully."},
+            status=status.HTTP_200_OK
+        )
 
 class ManagerSocialMediaAccountDetailAPIView(APIView):
     permission_classes = [IsAuthenticated]

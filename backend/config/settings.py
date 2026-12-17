@@ -24,6 +24,9 @@ MEDIA_ROOT = BASE_DIR
 from dotenv import load_dotenv
 
 load_dotenv(BASE_DIR / '.env')
+META_APP_ID = os.getenv("META_APP_ID")
+META_APP_SECRET = os.getenv("META_APP_SECRET")
+META_REDIRECT_URI = os.getenv("META_REDIRECT_URI")
 
 
 # Quick-start development settings - unsuitable for production
