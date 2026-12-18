@@ -19,6 +19,7 @@ from .views import (
     CampaignDetailAPIView,
     ContentPlanListCreateAPIView,
     ContentPlanDetailAPIView,
+    PublishPostAPIView,
     WorkspaceClientsAPIView,
     NotificationListAPIView,
     NotificationReadAPIView,
@@ -184,5 +185,10 @@ urlpatterns = [
     MetaPageSelectionAPIView.as_view(),
     name="meta-page-select"
     ),
+    path(
+    "clients/<int:client_id>/posts/<int:post_id>/publish/",
+    PublishPostAPIView.as_view(),
+    name="manager-post-publish"
+),
 
 ]  

@@ -6,6 +6,7 @@ import {
   getMyWorkspaces,
   getPosts,
   deletePost,
+  publishPost,
   type ClientWorkspace,
   type Post,
 } from "@/services/userService";
@@ -19,6 +20,7 @@ export default function ViewPosts() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [publishingId, setPublishingId] = useState<number | null>(null);
 
   const loadPosts = useCallback(async () => {
     try {
@@ -76,6 +78,33 @@ export default function ViewPosts() {
       setDeletingId(null);
     }
   }
+  async function handlePublish(post: WorkspacePost) {
+  const confirmed = window.confirm(
+    "Are you sure you want to publish this post?"
+  );
+
+  if (!confirmed) return;
+
+  try {
+    setPublishingId(post.id);
+    setError("");
+
+    const result = await publishPost(post.client, post.id);
+
+    console.log(
+    "Publish result:",
+    JSON.stringify(result, null, 2)
+    );
+
+    await loadPosts();
+  } catch (err) {
+    setError(
+      err instanceof Error ? err.message : "Unable to publish post."
+    );
+  } finally {
+    setPublishingId(null);
+  }
+}
 
   if (loading) {
     return <div className="p-6">Loading posts...</div>;
@@ -193,6 +222,16 @@ export default function ViewPosts() {
                       >
                         {deletingId === post.id ? "Deleting..." : "Delete"}
                       </button>
+                      {post.status === "approved" && (
+  <button
+    type="button"
+    onClick={() => handlePublish(post)}
+    disabled={publishingId === post.id}
+    className="font-medium text-purple-600 hover:underline disabled:opacity-50"
+  >
+    {publishingId === post.id ? "Publishing..." : "Publish"}
+  </button>
+)}
                     </div>
                   </td>
                 </tr>

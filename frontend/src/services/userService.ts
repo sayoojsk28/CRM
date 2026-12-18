@@ -525,6 +525,21 @@ export async function deletePost(
   }
 }
 
+export async function publishPost(
+  clientId: number,
+  postId: number
+): Promise<unknown> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/posts/${postId}/publish/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return handleResponse<unknown>(response);
+}
+
 // Client Post Approval
 
 export async function getClientPendingPosts(): Promise<Post[]> {
@@ -916,4 +931,73 @@ export async function markAllNotificationsAsRead(): Promise<void> {
   });
 
   await handleResponse<unknown>(response);
+}
+
+
+export interface MetaPage {
+  id: string;
+  name: string;
+  instagram_account: {
+    id: string;
+  } | null;
+}
+
+interface MetaConnectResponse {
+  authorization_url: string;
+}
+
+interface MetaPagesResponse {
+  pages: MetaPage[];
+}
+
+interface MetaPageSelectionResponse {
+  detail: string;
+}
+
+// Start Meta OAuth connection
+export async function startMetaConnection(
+  clientId: number
+): Promise<MetaConnectResponse> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/social/meta/connect/`,
+    {
+      method: "GET",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return handleResponse<MetaConnectResponse>(response);
+}
+
+// Get available Facebook Pages after OAuth callback
+export async function getMetaPages(
+  clientId: number
+): Promise<MetaPage[]> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/social/meta/select-page/`,
+    {
+      method: "GET",
+      headers: getAuthHeaders(),
+    }
+  );
+
+  const data = await handleResponse<MetaPagesResponse>(response);
+  return data.pages;
+}
+
+// Save selected Facebook Page and linked Instagram account
+export async function selectMetaPage(
+  clientId: number,
+  pageId: string
+): Promise<MetaPageSelectionResponse> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/social/meta/select-page/`,
+    {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ page_id: pageId }),
+    }
+  );
+
+  return handleResponse<MetaPageSelectionResponse>(response);
 }

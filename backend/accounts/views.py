@@ -13,6 +13,8 @@ from .models import MetaOAuthState
 import requests
 from django.utils import timezone
 from datetime import timedelta
+from django.http import HttpResponseRedirect
+# from urllib.parse import urlencode
 
 from rest_framework import generics, status
 from rest_framework.generics import ListAPIView
@@ -32,7 +34,7 @@ from .utils import decrypt_token
 
 from .models import (
     Agency, Client, Membership, BrandProfile,
-    SocialMediaAccount, Post, Campaign,ContentPlan, WorkspaceClient,Notification
+    SocialMediaAccount, Post, Campaign,ContentPlan, WorkspaceClient,Notification,PostPublication
 )
 
 from .serializers import (
@@ -47,8 +49,14 @@ from .serializers import (
     ContentPlanSerializer,
     WorkspaceClientSerializer,
     NotificationSerializer,
+    MetaPageSelectionSerializer
 )
 
+from .services.meta_publishing import (
+    publish_facebook,
+    publish_instagram,
+    MetaPublishingError,
+)
 
 
 User = get_user_model()
@@ -552,42 +560,58 @@ class MetaOAuthStartAPIView(APIView):
         })
 
 
+
 class MetaOAuthCallbackAPIView(APIView):
     permission_classes = [AllowAny]
+
+    def frontend_redirect(self, **params):
+        frontend_url = settings.FRONTEND_URL.rstrip("/")
+        query_string = urlencode(params)
+
+        return HttpResponseRedirect(
+            f"{frontend_url}/manager/social-accounts?{query_string}"
+        )
 
     def get(self, request):
         code = request.query_params.get("code")
         state_value = request.query_params.get("state")
         error = request.query_params.get("error")
 
-        if error:
-            return Response(
-                {"detail": "Facebook authorization was cancelled or denied."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        if not code or not state_value:
-            return Response(
-                {"detail": "Missing authorization code or state."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         oauth_state = MetaOAuthState.objects.filter(
             state=state_value
-        ).first()
+        ).first() if state_value else None
 
-        if not oauth_state:
-            return Response(
-                {"detail": "Invalid or expired OAuth state."},
-                status=status.HTTP_400_BAD_REQUEST
+        if error:
+            params = {
+                "meta": "error",
+                "message": "Facebook authorization was cancelled or denied."
+            }
+
+            if oauth_state:
+                params["client_id"] = oauth_state.client_id
+
+            return self.frontend_redirect(**params)
+
+        if not code or not state_value:
+            return self.frontend_redirect(
+                meta="error",
+                message="Missing authorization code or state."
             )
 
-        # Reject old OAuth attempts (10 minutes).
+        if not oauth_state:
+            return self.frontend_redirect(
+                meta="error",
+                message="Invalid or expired OAuth state."
+            )
+
         if timezone.now() - oauth_state.created_at > timedelta(minutes=10):
+            client_id = oauth_state.client_id
             oauth_state.delete()
-            return Response(
-                {"detail": "OAuth session expired. Please try again."},
-                status=status.HTTP_400_BAD_REQUEST
+
+            return self.frontend_redirect(
+                meta="error",
+                client_id=client_id,
+                message="OAuth session expired. Please try again."
             )
 
         graph_url = "https://graph.facebook.com/v27.0"
@@ -607,9 +631,10 @@ class MetaOAuthCallbackAPIView(APIView):
             token_data = token_response.json()
 
             if token_response.status_code != 200 or "access_token" not in token_data:
-                return Response(
-                    {"detail": "Failed to exchange authorization code."},
-                    status=status.HTTP_400_BAD_REQUEST
+                return self.frontend_redirect(
+                    meta="error",
+                    client_id=oauth_state.client_id,
+                    message="Failed to exchange authorization code."
                 )
 
             short_lived_token = token_data["access_token"]
@@ -631,9 +656,10 @@ class MetaOAuthCallbackAPIView(APIView):
                 long_token_response.status_code != 200
                 or "access_token" not in long_token_data
             ):
-                return Response(
-                    {"detail": "Failed to obtain long-lived access token."},
-                    status=status.HTTP_400_BAD_REQUEST
+                return self.frontend_redirect(
+                    meta="error",
+                    client_id=oauth_state.client_id,
+                    message="Failed to obtain long-lived access token."
                 )
 
             user_token = long_token_data["access_token"]
@@ -650,9 +676,10 @@ class MetaOAuthCallbackAPIView(APIView):
             pages_data = pages_response.json()
 
             if pages_response.status_code != 200:
-                return Response(
-                    {"detail": "Could not retrieve Facebook Pages."},
-                    status=status.HTTP_400_BAD_REQUEST
+                return self.frontend_redirect(
+                    meta="error",
+                    client_id=oauth_state.client_id,
+                    message="Could not retrieve Facebook Pages."
                 )
 
             pages = pages_data.get("data", [])
@@ -679,32 +706,95 @@ class MetaOAuthCallbackAPIView(APIView):
                 ]
             )
 
-            return Response({
-                "detail": "Facebook authorization successful.",
-                "pages": [
-                    {
-                        "id": page.get("id"),
-                        "name": page.get("name"),
-                        "instagram_account": page.get(
-                            "instagram_business_account"
-                        )
-                    }
-                    for page in pages
-                ]
-            })
+            return self.frontend_redirect(
+                meta="select-page",
+                client_id=oauth_state.client_id
+            )
 
         except requests.RequestException:
-            return Response(
-                {"detail": "Could not communicate with Meta."},
-                status=status.HTTP_502_BAD_GATEWAY
+            return self.frontend_redirect(
+                meta="error",
+                client_id=oauth_state.client_id,
+                message="Could not communicate with Meta."
             )
+
 
 
 class MetaPageSelectionAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses={200: dict})
+    def get(self, request, client_id):
+        client = get_object_or_404(
+            Client,
+            pk=client_id,
+            is_active=True
+        )
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name="Manager"
+        ).first()
+
+        if not membership:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        oauth_state = MetaOAuthState.objects.filter(
+            manager=request.user,
+            client=client
+        ).order_by("-created_at").first()
+
+        if not oauth_state:
+            return Response(
+                {"detail": "No Meta authorization session found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if timezone.now() - oauth_state.created_at > timedelta(minutes=10):
+            oauth_state.delete()
+            return Response(
+                {"detail": "OAuth session expired. Please connect again."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not oauth_state.available_pages:
+            return Response(
+                {"detail": "No Facebook Pages available for selection."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        pages = [
+            {
+                "id": page.get("id"),
+                "name": page.get("name"),
+                "instagram_account": (
+                    {"id": page["instagram_business_account"].get("id")}
+                    if page.get("instagram_business_account")
+                    else None
+                )
+            }
+            for page in oauth_state.available_pages
+        ]
+
+        return Response(
+            {"pages": pages},
+            status=status.HTTP_200_OK
+        )
+
+    @extend_schema(
+        request=MetaPageSelectionSerializer,
+        responses={200: dict}
+    )
     def post(self, request, client_id):
-        client = get_object_or_404(Client, pk=client_id, is_active=True)
+        client = get_object_or_404(
+            Client,
+            pk=client_id,
+            is_active=True
+        )
 
         membership = Membership.objects.filter(
             user=request.user,
@@ -737,6 +827,13 @@ class MetaPageSelectionAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+        if timezone.now() - oauth_state.created_at > timedelta(minutes=10):
+            oauth_state.delete()
+            return Response(
+                {"detail": "OAuth session expired. Please connect again."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         selected_page = next(
             (
                 page for page in oauth_state.available_pages
@@ -751,98 +848,160 @@ class MetaPageSelectionAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        page_token = decrypt_token(
-            selected_page.get("access_token", "")
-        )
-
-        if not page_token:
-            return Response(
-                {"detail": "Facebook Page token is unavailable."},
-                status=status.HTTP_400_BAD_REQUEST
+        try:
+            page_token = decrypt_token(
+                selected_page.get("access_token", "")
             )
 
-        graph_url = "https://graph.facebook.com/v27.0"
+            user_token = decrypt_token(
+                oauth_state.user_access_token
+            )
 
-        facebook_data = {
-            "id": selected_page["id"],
-            "name": selected_page.get("name", ""),
-        }
+            if not page_token or not user_token:
+                return Response(
+                    {"detail": "Meta access token is unavailable. Please reconnect."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
-        SocialMediaAccount.objects.update_or_create(
-            client=client,
-            manager=request.user,
-            platform="facebook",
-            account_id=selected_page["id"],
-            defaults={
-                "account_name": facebook_data["name"],
-                "username": facebook_data["name"],
+            graph_url = "https://graph.facebook.com/v27.0"
+
+            # Retrieve the actual Meta User ID.
+            user_response = requests.get(
+                f"{graph_url}/me",
+                params={
+                    "fields": "id",
+                    "access_token": user_token
+                },
+                timeout=20
+            )
+
+            user_data = user_response.json()
+
+            if (
+                user_response.status_code != 200
+                or not user_data.get("id")
+            ):
+                return Response(
+                    {"detail": "Could not retrieve Meta user information."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            meta_user_id = str(user_data["id"])
+
+            # Prepare Facebook account data.
+            facebook_data = {
+                "account_id": str(selected_page["id"]),
+                "account_name": selected_page.get("name", ""),
+                "username": selected_page.get("name", ""),
                 "profile_url": (
                     f"https://www.facebook.com/{selected_page['id']}"
                 ),
-                "page_id": selected_page["id"],
+                "page_id": str(selected_page["id"]),
                 "access_token": encrypt_token(page_token),
-                "meta_user_id": oauth_state.manager_id,
-                "is_active": True,
+                "meta_user_id": meta_user_id,
+                "is_active": True
             }
-        )
 
-        instagram_account = selected_page.get(
-            "instagram_business_account"
-        )
+            # Prepare Instagram account data, if linked.
+            instagram_data = None
+            instagram_account = selected_page.get(
+                "instagram_business_account"
+            )
 
-        if instagram_account and instagram_account.get("id"):
-            instagram_id = str(instagram_account["id"])
+            if instagram_account and instagram_account.get("id"):
+                instagram_id = str(instagram_account["id"])
 
-            try:
                 instagram_response = requests.get(
                     f"{graph_url}/{instagram_id}",
                     params={
                         "fields": "id,username",
-                        "access_token": page_token,
+                        "access_token": page_token
                     },
                     timeout=20
                 )
 
-                instagram_data = instagram_response.json()
+                instagram_response_data = instagram_response.json()
 
-                if instagram_response.status_code != 200:
+                if (
+                    instagram_response.status_code != 200
+                    or not instagram_response_data.get("id")
+                ):
                     return Response(
-                        {"detail": "Could not retrieve Instagram account details."},
+                        {
+                            "detail": "Could not retrieve Instagram account details."
+                        },
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
-                instagram_username = instagram_data.get(
-                    "username", instagram_id
+                instagram_username = instagram_response_data.get(
+                    "username",
+                    instagram_id
                 )
+
+                instagram_data = {
+                    "account_id": instagram_id,
+                    "account_name": instagram_username,
+                    "username": instagram_username,
+                    "profile_url": (
+                        f"https://www.instagram.com/{instagram_username}/"
+                    ),
+                    "page_id": str(selected_page["id"]),
+                    "access_token": encrypt_token(page_token),
+                    "meta_user_id": meta_user_id,
+                    "is_active": True
+                }
+
+            # Save accounts together. No partial database updates.
+            with transaction.atomic():
 
                 SocialMediaAccount.objects.update_or_create(
                     client=client,
                     manager=request.user,
-                    platform="instagram",
-                    account_id=instagram_id,
-                    defaults={
-                        "account_name": instagram_username,
-                        "username": instagram_username,
-                        "profile_url": (
-                            f"https://www.instagram.com/{instagram_username}/"
-                        ),
-                        "page_id": selected_page["id"],
-                        "access_token": encrypt_token(page_token),
-                        "meta_user_id": instagram_id,
-                        "is_active": True,
-                    }
+                    platform="facebook",
+                    account_id=facebook_data["account_id"],
+                    defaults=facebook_data
                 )
 
-            except requests.RequestException:
-                return Response(
-                    {"detail": "Could not communicate with Meta."},
-                    status=status.HTTP_502_BAD_GATEWAY
+                if instagram_data:
+                    SocialMediaAccount.objects.update_or_create(
+                        client=client,
+                        manager=request.user,
+                        platform="instagram",
+                        account_id=instagram_data["account_id"],
+                        defaults=instagram_data
+                    )
+
+                # Consume the OAuth session after successful selection.
+                oauth_state.delete()
+
+            if instagram_data:
+                message = (
+                    "Facebook Page and linked Instagram account "
+                    "connected successfully."
+                )
+            else:
+                message = (
+                    "Facebook Page connected successfully. "
+                    "No linked Instagram account was found."
                 )
 
-        return Response(
-            {"detail": "Selected Facebook Page and linked Instagram account saved successfully."},
-            status=status.HTTP_200_OK
-        )
+            return Response(
+                {"detail": message},
+                status=status.HTTP_200_OK
+            )
+
+        except requests.RequestException:
+            return Response(
+                {"detail": "Could not communicate with Meta."},
+                status=status.HTTP_502_BAD_GATEWAY
+            )
+
+        except (ValueError, TypeError):
+            return Response(
+                {"detail": "Invalid Meta token or response data. Please reconnect."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
 
 class ManagerSocialMediaAccountDetailAPIView(APIView):
     permission_classes = [IsAuthenticated]
@@ -1099,6 +1258,233 @@ class ManagerPostDetailAPIView(APIView):
         return Response(
             {"detail": "Post deleted successfully."},
             status=status.HTTP_204_NO_CONTENT
+        )
+
+
+class PublishPostAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, client_id, post_id):
+
+        # 1. Verify workspace
+        client = Client.objects.filter(
+            pk=client_id,
+            is_active=True
+        ).first()
+
+        if not client:
+            return Response(
+                {"detail": "Workspace not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        membership = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name__iexact="Manager"
+        ).exists()
+
+        if not membership:
+            return Response(
+                {"detail": "You do not have access to this workspace."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # 2. Verify post ownership
+        post = Post.objects.filter(
+            pk=post_id,
+            client=client,
+            manager=request.user
+        ).first()
+
+        if not post:
+            return Response(
+                {"detail": "Post not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # 3. Only approved posts can be published
+        if post.status != "approved":
+            return Response(
+                {
+                    "detail": (
+                        "Only approved posts can be published."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 4. Get selected active social accounts
+        accounts = list(
+            post.social_accounts.filter(
+                client=client,
+                manager=request.user,
+                is_active=True
+            )
+        )
+
+        if not accounts:
+            return Response(
+                {
+                    "detail": (
+                        "No active social accounts selected for this post."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 5. Validate selected account platforms
+        invalid_accounts = [
+            account.account_name
+            for account in accounts
+            if account.platform not in post.platforms
+        ]
+
+        if invalid_accounts:
+            return Response(
+                {
+                    "detail": (
+                        "Some selected social accounts do not match "
+                        "the post platforms."
+                    ),
+                    "accounts": invalid_accounts,
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        results = []
+
+        # 6. Publish independently to each selected account
+        for account in accounts:
+
+            # Claim this account's publication record.
+            # Successful and currently pending publications are skipped.
+            with transaction.atomic():
+
+                locked_post = Post.objects.select_for_update().get(
+                    pk=post.pk
+                )
+
+                if locked_post.status != "approved":
+                    return Response(
+                        {
+                            "detail": (
+                                "Post approval status changed. "
+                                "Publishing stopped."
+                            ),
+                            "results": results,
+                        },
+                        status=status.HTTP_409_CONFLICT
+                    )
+
+                publication, created = (
+                    PostPublication.objects.select_for_update().get_or_create(
+                        post=locked_post,
+                        social_account=account,
+                        defaults={"status": "pending"}
+                    )
+                )
+
+                if not created:
+                    if publication.status == "published":
+                        results.append({
+                            "account": account.account_name,
+                            "platform": account.platform,
+                            "status": "skipped",
+                            "detail": "Already published."
+                        })
+                        continue
+
+                    if publication.status == "pending":
+                        results.append({
+                            "account": account.account_name,
+                            "platform": account.platform,
+                            "status": "skipped",
+                            "detail": (
+                                "Publication is already pending."
+                            )
+                        })
+                        continue
+
+                    # Failed publication: allow retry
+                    publication.status = "pending"
+                    publication.error_message = ""
+                    publication.external_post_id = ""
+                    publication.published_at = None
+                    publication.save()
+
+            # 7. Call Meta API outside the database transaction
+            try:
+                if account.platform == "facebook":
+                    external_id = publish_facebook(
+                        post,
+                        account
+                    )
+
+                elif account.platform == "instagram":
+                    external_id = publish_instagram(
+                        post,
+                        account
+                    )
+
+                else:
+                    raise MetaPublishingError(
+                        "Unsupported social platform."
+                    )
+
+                # 8. Save successful publication
+                with transaction.atomic():
+                    publication.status = "published"
+                    publication.external_post_id = external_id
+                    publication.published_at = timezone.now()
+                    publication.error_message = ""
+                    publication.save()
+
+                results.append({
+                    "account": account.account_name,
+                    "platform": account.platform,
+                    "status": "published",
+                    "external_post_id": external_id,
+                })
+
+            except Exception as exc:
+                # 9. Save failure independently
+                with transaction.atomic():
+                    publication.status = "failed"
+                    publication.error_message = str(exc)[:5000]
+                    publication.save()
+
+                results.append({
+                    "account": account.account_name,
+                    "platform": account.platform,
+                    "status": "failed",
+                    "detail": str(exc),
+                })
+
+        published_count = sum(
+            1 for item in results
+            if item["status"] == "published"
+        )
+
+        failed_count = sum(
+            1 for item in results
+            if item["status"] == "failed"
+        )
+
+        skipped_count = sum(
+            1 for item in results
+            if item["status"] == "skipped"
+        )
+
+        return Response(
+            {
+                "detail": "Publishing process completed.",
+                "published": published_count,
+                "failed": failed_count,
+                "skipped": skipped_count,
+                "results": results,
+            },
+            status=status.HTTP_200_OK
         )
 
 # -----------------------------

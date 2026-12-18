@@ -3,6 +3,8 @@ from django.db import models
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from .storages import PostMediaCloudinaryStorage
+
 
 class Agency(models.Model):
     name = models.CharField(max_length=255)
@@ -447,10 +449,11 @@ class Post(models.Model):
     hashtags = models.TextField(blank=True)
 
     media = models.FileField(
-        upload_to="post_media/",
-        blank=True,
-        null=True
-    )
+    upload_to="post_media/",
+    storage=PostMediaCloudinaryStorage(),
+    blank=True,
+    null=True
+)
 
     platforms = models.JSONField(default=list, blank=True)
 
@@ -465,6 +468,65 @@ class Post(models.Model):
 
     def __str__(self):
         return f"Post - {self.client.name} - {self.manager}"
+
+
+class PostPublication(models.Model):
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("published", "Published"),
+        ("failed", "Failed"),
+    ]
+
+    post = models.ForeignKey(
+        Post,
+        on_delete=models.CASCADE,
+        related_name="publications"
+    )
+
+    social_account = models.ForeignKey(
+        SocialMediaAccount,
+        on_delete=models.CASCADE,
+        related_name="publications"
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default="pending"
+    )
+
+    external_post_id = models.CharField(
+        max_length=255,
+        blank=True
+    )
+
+    published_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    error_message = models.TextField(
+        blank=True
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["post", "social_account"],
+                name="unique_post_social_publication"
+            )
+        ]
+
+    def __str__(self):
+        return (
+            f"Post #{self.post_id} - "
+            f"{self.social_account.platform} - "
+            f"{self.status}"
+        )
+
 
 class Notification(models.Model):
     NOTIFICATION_TYPES = [

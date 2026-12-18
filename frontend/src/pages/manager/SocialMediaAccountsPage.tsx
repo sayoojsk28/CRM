@@ -3,22 +3,14 @@ import { useEffect, useState } from "react";
 import {
   getMyWorkspaces,
   getSocialMediaAccounts,
-  createSocialMediaAccount,
-  updateSocialMediaAccount,
   deleteSocialMediaAccount,
+  startMetaConnection,
+  getMetaPages,
+  selectMetaPage,
   type ClientWorkspace,
   type SocialMediaAccount,
-  type SocialMediaAccountPayload,
+  type MetaPage,
 } from "../../services/userService";
-
-const emptyForm: SocialMediaAccountPayload = {
-  platform: "instagram",
-  account_name: "",
-  username: "",
-  profile_url: "",
-  account_id: "",
-  is_active: true,
-};
 
 const inputClass =
   "w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-700 dark:text-white";
@@ -26,26 +18,37 @@ const inputClass =
 export default function SocialMediaAccountsPage() {
   const [workspaces, setWorkspaces] = useState<ClientWorkspace[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-
   const [accounts, setAccounts] = useState<SocialMediaAccount[]>([]);
-  const [form, setForm] = useState<SocialMediaAccountPayload>(emptyForm);
-  const [editingId, setEditingId] = useState<number | null>(null);
 
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [showForm, setShowForm] = useState(false);
 
+  // Meta integration states
+  const [metaPages, setMetaPages] = useState<MetaPage[]>([]);
+  const [selectedPageId, setSelectedPageId] = useState("");
+  const [metaLoading, setMetaLoading] = useState(false);
+  const [metaSaving, setMetaSaving] = useState(false);
+  const [showPageSelection, setShowPageSelection] = useState(false);
+
+  // Load workspaces and preserve callback workspace
   useEffect(() => {
     async function loadWorkspaces() {
       try {
         const data = await getMyWorkspaces();
         setWorkspaces(data);
 
-        if (data.length > 0) {
+        const params = new URLSearchParams(window.location.search);
+        const callbackClientId = Number(params.get("client_id"));
+
+        if (
+          callbackClientId &&
+          data.some((workspace) => workspace.id === callbackClientId)
+        ) {
+          setSelectedId(callbackClientId);
+        } else if (data.length > 0) {
           setSelectedId(data[0].id);
         }
       } catch (err) {
@@ -60,118 +63,122 @@ export default function SocialMediaAccountsPage() {
     loadWorkspaces();
   }, []);
 
+  // Load accounts whenever workspace changes
   useEffect(() => {
     if (!selectedId) return;
+
+    let cancelled = false;
 
     async function loadAccounts() {
       setLoading(true);
       setError("");
       setSuccess("");
       setAccounts([]);
-      setShowForm(false);
-      setEditingId(null);
-      setForm(emptyForm);
 
       try {
-        const data = await getSocialMediaAccounts(selectedId);
-        setAccounts(data);
+        const data = await getSocialMediaAccounts(selectedId!);
+
+        if (!cancelled) {
+          setAccounts(data);
+        }
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Failed to load social media accounts."
-        );
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load social media accounts."
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     loadAccounts();
+
+    return () => {
+      cancelled = true;
+    };
   }, [selectedId]);
 
-  function updateField<K extends keyof SocialMediaAccountPayload>(
-    key: K,
-    value: SocialMediaAccountPayload[K]
-  ) {
-    setForm((previous) => ({ ...previous, [key]: value }));
-  }
+  // Handle Meta OAuth callback
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const metaStatus = params.get("meta");
 
-  function openAddForm() {
-    setForm(emptyForm);
-    setEditingId(null);
-    setError("");
-    setSuccess("");
-    setShowForm(true);
-  }
+    if (!metaStatus) return;
 
-  function openEditForm(account: SocialMediaAccount) {
-    setForm({
-      platform: account.platform,
-      account_name: account.account_name,
-      username: account.username,
-      profile_url: account.profile_url,
-      account_id: account.account_id,
-      is_active: account.is_active,
-    });
-
-    setEditingId(account.id);
-    setError("");
-    setSuccess("");
-    setShowForm(true);
-  }
-
-  function closeForm() {
-    setShowForm(false);
-    setEditingId(null);
-    setForm(emptyForm);
-  }
-
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    if (!selectedId) return;
-
-    setSaving(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      if (editingId) {
-        const updated = await updateSocialMediaAccount(
-          selectedId,
-          editingId,
-          form
-        );
-
-        setAccounts((previous) =>
-          previous.map((account) =>
-            account.id === updated.id ? updated : account
-          )
-        );
-
-        setSuccess("Social media account updated successfully!");
-      } else {
-        const created = await createSocialMediaAccount(selectedId, form);
-
-        setAccounts((previous) => [...previous, created]);
-        setSuccess("Social media account added successfully!");
-      }
-
-      closeForm();
-    } catch (err) {
+    if (metaStatus === "error") {
       setError(
-        err instanceof Error ? err.message : "Something went wrong."
+        params.get("message") || "Facebook connection failed."
       );
-    } finally {
-      setSaving(false);
-    }
-  }
 
+      window.history.replaceState(
+        {},
+        "",
+        window.location.pathname
+      );
+
+      return;
+    }
+
+    if (metaStatus !== "select-page" || !selectedId) return;
+
+    let cancelled = false;
+
+    async function loadMetaPages() {
+      setMetaLoading(true);
+      setError("");
+      setSuccess("");
+
+      try {
+        const pages = await getMetaPages(selectedId!);
+
+        if (cancelled) return;
+
+        setMetaPages(pages);
+        setSelectedPageId(pages[0]?.id ?? "");
+        setShowPageSelection(true);
+
+        if (pages.length === 0) {
+          setError("No Facebook Pages are available for this account.");
+        }
+      } catch (err) {
+        if (cancelled) return;
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load Facebook Pages."
+        );
+      } finally {
+        if (!cancelled) {
+          setMetaLoading(false);
+
+          window.history.replaceState(
+            {},
+            "",
+            window.location.pathname
+          );
+        }
+      }
+    }
+
+    loadMetaPages();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId]);
+
+  // Delete connected account
   async function handleDelete(accountId: number) {
     if (!selectedId) return;
 
     const confirmed = window.confirm(
-      "Are you sure you want to delete this social media account?"
+      "Are you sure you want to disconnect this social media account?"
     );
 
     if (!confirmed) return;
@@ -187,13 +194,68 @@ export default function SocialMediaAccountsPage() {
         previous.filter((account) => account.id !== accountId)
       );
 
-      setSuccess("Social media account deleted successfully!");
+      setSuccess("Social media account disconnected successfully!");
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to delete account."
+        err instanceof Error ? err.message : "Failed to disconnect account."
       );
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  // Start Meta OAuth
+  async function handleMetaConnect() {
+    if (!selectedId) return;
+
+    setMetaLoading(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const data = await startMetaConnection(selectedId);
+
+      if (!data.authorization_url) {
+        throw new Error("Meta authorization URL was not received.");
+      }
+
+      window.location.assign(data.authorization_url);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to start Facebook connection."
+      );
+      setMetaLoading(false);
+    }
+  }
+
+  // Save selected Facebook Page and linked Instagram account
+  async function handleMetaPageSelection() {
+    if (!selectedId || !selectedPageId) return;
+
+    setMetaSaving(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const result = await selectMetaPage(selectedId, selectedPageId);
+
+      setSuccess(result.detail);
+      setShowPageSelection(false);
+      setMetaPages([]);
+      setSelectedPageId("");
+
+      const updatedAccounts = await getSocialMediaAccounts(selectedId);
+      setAccounts(updatedAccounts);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to save selected Facebook Page."
+      );
+    } finally {
+      setMetaSaving(false);
     }
   }
 
@@ -210,17 +272,18 @@ export default function SocialMediaAccountsPage() {
             Social Media Accounts
           </h2>
           <p className="mt-1 text-sm text-gray-500">
-            Manage Instagram and Facebook accounts for your client workspaces.
+            Connect and manage Instagram and Facebook accounts for your client workspaces.
           </p>
         </div>
 
         {workspaces.length > 0 && (
           <button
             type="button"
-            onClick={openAddForm}
-            className="rounded-lg bg-brand-500 px-5 py-3 text-sm font-medium text-white hover:bg-brand-600"
+            onClick={handleMetaConnect}
+            disabled={metaLoading}
+            className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
-            + Add Account
+            {metaLoading ? "Connecting..." : "Connect with Facebook"}
           </button>
         )}
       </div>
@@ -239,7 +302,12 @@ export default function SocialMediaAccountsPage() {
 
             <select
               value={selectedId ?? ""}
-              onChange={(e) => setSelectedId(Number(e.target.value))}
+              onChange={(e) => {
+                setSelectedId(Number(e.target.value));
+                setShowPageSelection(false);
+                setMetaPages([]);
+                setSelectedPageId("");
+              }}
               className={inputClass}
             >
               {workspaces.map((workspace) => (
@@ -263,133 +331,94 @@ export default function SocialMediaAccountsPage() {
             </div>
           )}
 
-          {/* Account Form */}
-          {showForm && (
-            <form
-              onSubmit={handleSubmit}
-              className="space-y-6 rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]"
-            >
-              <div className="flex items-center justify-between gap-3">
+          {/* Meta Page Selection */}
+          {showPageSelection && (
+            <div className="space-y-5 rounded-xl border border-blue-200 bg-white p-6 dark:border-blue-900 dark:bg-white/[0.03]">
+              <div>
                 <h3 className="text-lg font-semibold text-gray-800 dark:text-white">
-                  {editingId ? "Edit Social Account" : "Add Social Account"}
+                  Select Facebook Page
                 </h3>
-
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  className="text-sm text-gray-500 hover:text-gray-800 dark:hover:text-white"
-                >
-                  Cancel
-                </button>
+                <p className="mt-1 text-sm text-gray-500">
+                  Choose the Page you want to connect to this workspace.
+                  Its linked Instagram account will also be connected.
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                <Field label="Platform" required>
-                  <select
-                    value={form.platform}
-                    onChange={(e) =>
-                      updateField(
-                        "platform",
-                        e.target.value as "instagram" | "facebook"
-                      )
-                    }
-                    className={inputClass}
-                  >
-                    <option value="instagram">Instagram</option>
-                    <option value="facebook">Facebook</option>
-                  </select>
-                </Field>
+              {metaPages.length > 0 ? (
+                <>
+                  <div>
+                    <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                      Available Facebook Pages
+                    </label>
 
-                <Field label="Account Name" required>
-                  <input
-                    required
-                    value={form.account_name}
-                    onChange={(e) =>
-                      updateField("account_name", e.target.value)
-                    }
-                    className={inputClass}
-                    placeholder="e.g. ABC Fashion Official"
-                  />
-                </Field>
+                    <select
+                      value={selectedPageId}
+                      onChange={(e) => setSelectedPageId(e.target.value)}
+                      className={inputClass}
+                    >
+                      {metaPages.map((page) => (
+                        <option key={page.id} value={page.id}>
+                          {page.name}
+                          {page.instagram_account
+                            ? " (Instagram linked)"
+                            : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <Field label="Username" required>
-                  <input
-                    required
-                    value={form.username}
-                    onChange={(e) => updateField("username", e.target.value)}
-                    className={inputClass}
-                    placeholder="e.g. abcfashion"
-                  />
-                </Field>
+                  {metaPages.find(
+                    (page) => page.id === selectedPageId
+                  )?.instagram_account && (
+                    <p className="text-sm text-green-600">
+                      A linked Instagram account was detected. It will also
+                      be connected automatically.
+                    </p>
+                  )}
 
-                <Field label="Profile URL">
-                  <input
-                    type="url"
-                    value={form.profile_url}
-                    onChange={(e) =>
-                      updateField("profile_url", e.target.value)
-                    }
-                    className={inputClass}
-                    placeholder="https://..."
-                  />
-                </Field>
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={handleMetaPageSelection}
+                      disabled={!selectedPageId || metaSaving}
+                      className="rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {metaSaving ? "Connecting Accounts..." : "Connect Selected Page"}
+                    </button>
 
-                <Field label="Account ID (Optional)">
-                  <input
-                    value={form.account_id}
-                    onChange={(e) =>
-                      updateField("account_id", e.target.value)
-                    }
-                    className={inputClass}
-                    placeholder="Platform account ID"
-                  />
-                </Field>
-
-                <Field label="Account Status">
-                  <label className="flex h-12 items-center gap-3 text-sm text-gray-700 dark:text-gray-300">
-                    <input
-                      type="checkbox"
-                      checked={form.is_active}
-                      onChange={(e) =>
-                        updateField("is_active", e.target.checked)
-                      }
-                      className="h-4 w-4"
-                    />
-                    Active
-                  </label>
-                </Field>
-              </div>
-
-              <div className="flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  disabled={saving}
-                  className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="rounded-lg bg-brand-500 px-6 py-3 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50"
-                >
-                  {saving
-                    ? "Saving..."
-                    : editingId
-                      ? "Update Account"
-                      : "Add Account"}
-                </button>
-              </div>
-            </form>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPageSelection(false);
+                        setMetaPages([]);
+                        setSelectedPageId("");
+                      }}
+                      disabled={metaSaving}
+                      className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-gray-500">
+                  No Facebook Pages available.
+                </p>
+              )}
+            </div>
           )}
 
-          {/* Account List */}
+          {metaLoading && (
+            <p className="text-sm text-gray-500">
+              Loading Facebook Pages...
+            </p>
+          )}
+
+          {/* Connected Accounts */}
           <div>
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white">
-                Connected Account Records
+                Connected Accounts
               </h3>
 
               <span className="rounded-lg bg-gray-100 px-3 py-1 text-sm font-medium text-gray-600 dark:bg-white/[0.05] dark:text-gray-300">
@@ -404,18 +433,11 @@ export default function SocialMediaAccountsPage() {
             ) : accounts.length === 0 ? (
               <div className="rounded-xl border border-dashed border-gray-300 bg-white p-10 text-center dark:border-gray-700 dark:bg-white/[0.03]">
                 <p className="font-medium text-gray-700 dark:text-gray-300">
-                  No social media accounts added yet.
+                  No social media accounts connected yet.
                 </p>
                 <p className="mt-2 text-sm text-gray-500">
-                  Add an Instagram or Facebook account to get started.
+                  Use Connect with Facebook to connect your Facebook Page and its linked Instagram account.
                 </p>
-                <button
-                  type="button"
-                  onClick={openAddForm}
-                  className="mt-5 rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-600"
-                >
-                  + Add First Account
-                </button>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -482,22 +504,14 @@ export default function SocialMediaAccountsPage() {
                       )}
                     </div>
 
-                    <div className="mt-5 flex gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
-                      <button
-                        type="button"
-                        onClick={() => openEditForm(account)}
-                        className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
-                      >
-                        Edit
-                      </button>
-
+                    <div className="mt-5 border-t border-gray-100 pt-4 dark:border-gray-800">
                       <button
                         type="button"
                         onClick={() => handleDelete(account.id)}
                         disabled={deletingId === account.id}
-                        className="flex-1 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                        className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
                       >
-                        {deletingId === account.id ? "Deleting..." : "Delete"}
+                        {deletingId === account.id ? "Disconnecting..." : "Disconnect Account"}
                       </button>
                     </div>
                   </div>
@@ -507,25 +521,6 @@ export default function SocialMediaAccountsPage() {
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-function Field({
-  label,
-  children,
-  required = false,
-}: {
-  label: string;
-  children: React.ReactNode;
-  required?: boolean;
-}) {
-  return (
-    <div>
-      <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-        {label} {required && <span className="text-red-500">*</span>}
-      </label>
-      {children}
     </div>
   );
 }

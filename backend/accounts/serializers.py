@@ -15,6 +15,7 @@ from .models import (
     Campaign,
     ContentPlan,
     WorkspaceClient,
+    PostPublication,
 )
 from .models import Notification
 
@@ -908,6 +909,35 @@ class PostSerializer(serializers.ModelSerializer):
 
         return attrs
 
+class PostPublicationSerializer(serializers.ModelSerializer):
+    platform = serializers.CharField(
+        source="social_account.platform",
+        read_only=True
+    )
+
+    account_name = serializers.CharField(
+        source="social_account.account_name",
+        read_only=True
+    )
+
+    class Meta:
+        model = PostPublication
+        fields = [
+            "id",
+            "post",
+            "social_account",
+            "platform",
+            "account_name",
+            "status",
+            "external_post_id",
+            "published_at",
+            "error_message",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = fields
+
 # -----------------------------
 # Campaign Serializer
 # -----------------------------
@@ -982,3 +1012,6 @@ class NotificationSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+class MetaPageSelectionSerializer(serializers.Serializer):
+    page_id = serializers.CharField()
