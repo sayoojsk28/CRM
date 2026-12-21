@@ -149,6 +149,16 @@ const managerOptions = [
   light: "bg-rose-50 text-rose-600",
   path: "/manager/audit-logs",
 },
+{
+  number: "14",
+  title: "Change Password",
+  description:
+    "Update your account password and keep your manager account secure.",
+  icon: GearIcon,
+  accent: "bg-slate-500",
+  light: "bg-slate-100 text-slate-600",
+  path: "/manager/change-password",
+},
 ];
 
 export default function ManagerDashboard() {

@@ -47,6 +47,11 @@ import CheckPosts from "@/pages/client/CheckPosts";
 import ApprovalsPage from "@/pages/manager/ApprovalsPage";
 import AuditLogsPage from "./pages/admin/users/AuditLogsPage";
 import ManagerAuditLogsPage from "./pages/manager/ManagerAuditLogsPage";
+import ChangePasswordPage from "@/pages/admin/users/ChangePasswordPage";
+import ManagerChangePassword from "@/pages/manager/ManagerChangePassword";
+import ClientChangePassword from "@/pages/client/ClientChangePassword";
+import ApprovedPosts from "@/pages/client/ApprovedPosts";
+import ClientContentCalendar from "@/pages/client/ClientContentCalendar";
 
 export default function App() {
   return (
@@ -80,6 +85,10 @@ export default function App() {
 <Route
   path="/admin/audit-logs"
   element={<AuditLogsPage />}
+/>
+<Route
+  path="/admin/change-password"
+  element={<ChangePasswordPage />}
 />
 
           {/* Existing template pages */}
@@ -152,6 +161,15 @@ export default function App() {
   path="/manager/audit-logs"
   element={<ManagerAuditLogsPage />}
 />
+<Route
+  path="/manager/change-password"
+  element={<ChangePasswordPage />}
+/>
+<Route
+  path="/manager/change-password"
+  element={<ManagerChangePassword />}
+/>
+
         </Route>
       </Route>
 
@@ -161,12 +179,25 @@ export default function App() {
   <Route element={<AppLayout />}>
     <Route path="/client" element={<ClientDashboard />} />
     <Route path="/client/check-posts" element={<CheckPosts />} />
+    <Route
+  path="/client/content-calendar"
+  element={<ClientContentCalendar />}
+/>
+    <Route
+  path="/client/change-password"
+  element={<ClientChangePassword />}
+/>
+<Route
+  path="/client/approved-posts"
+  element={<ApprovedPosts />}
+/>
   </Route>
 </Route>
 
       {/* ERROR ROUTES */}
       <Route path="/error-404" element={<Error404Page />} />
       <Route path="*" element={<Error404Page />} />
+      
     </Routes>
   );
 }

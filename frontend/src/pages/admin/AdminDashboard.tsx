@@ -96,14 +96,14 @@ const adminOptions = [
     path: "/admin/audit-logs",
   },
   {
-    number: "10",
-    title: "Settings & Security",
-    description: "Manage agency settings, security, notifications and backups.",
-    icon: GearIcon,
-    accent: "bg-slate-500",
-    light: "bg-slate-100 text-slate-600",
-    path: "/admin/settings",
-  },
+  number: "10",
+  title: "Change Password",
+  description: "Update your account password and keep your account secure.",
+  icon: GearIcon,
+  accent: "bg-slate-500",
+  light: "bg-slate-100 text-slate-600",
+  path: "/admin/change-password",
+},
 ];
 
 export default function AdminDashboard() {

@@ -5,6 +5,12 @@ from rest_framework import serializers
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.db import transaction
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework_simplejwt.token_blacklist.models import (
+    OutstandingToken,
+    BlacklistedToken,
+)
 
 from .models import (
     Agency,
@@ -286,6 +292,71 @@ class LoginSerializer(serializers.Serializer):
         return attrs
 
 
+class PasswordChangeSerializer(serializers.Serializer):
+    old_password = serializers.CharField(
+        write_only=True,
+        required=True
+    )
+
+    new_password = serializers.CharField(
+        write_only=True,
+        required=True
+    )
+
+    confirm_password = serializers.CharField(
+        write_only=True,
+        required=True
+    )
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+
+        old_password = attrs.get("old_password")
+        new_password = attrs.get("new_password")
+        confirm_password = attrs.get("confirm_password")
+
+        # Verify current password
+        if not user.check_password(old_password):
+            raise serializers.ValidationError({
+                "old_password": "Current password is incorrect."
+            })
+
+        # Check new password confirmation
+        if new_password != confirm_password:
+            raise serializers.ValidationError({
+                "confirm_password": "New passwords do not match."
+            })
+
+        # Prevent reusing current password
+        if user.check_password(new_password):
+            raise serializers.ValidationError({
+                "new_password": "New password must be different from the current password."
+            })
+
+        # Django password validators
+        try:
+            validate_password(new_password, user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({
+                "new_password": list(exc.messages)
+            })
+
+        return attrs
+
+    def save(self, **kwargs):
+        user = self.context["request"].user
+
+    # Update password
+        user.set_password(self.validated_data["new_password"])
+        user.save(update_fields=["password"])
+
+    # Revoke all existing refresh tokens of this user
+        outstanding_tokens = OutstandingToken.objects.filter(user=user)
+
+        for token in outstanding_tokens:
+            BlacklistedToken.objects.get_or_create(token=token)
+
+        return user
 # -----------------------------
 # Admin User Management Serializer
 # -----------------------------

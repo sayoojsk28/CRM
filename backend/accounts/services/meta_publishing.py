@@ -1,8 +1,11 @@
 
-import os
+
 import time
 import requests
+import cloudinary.api
+import cloudinary.utils
 
+from urllib.parse import urlparse
 from accounts.utils import decrypt_token
 
 
@@ -39,6 +42,51 @@ def get_media_url(post):
             "Unable to access the uploaded media URL."
         ) from exc
 
+def get_media_info(post, media_url):
+    """
+    Retrieve the actual media format and resource type
+    from Cloudinary instead of relying on the filename extension.
+    """
+    if not media_url or not post.media:
+        raise MetaPublishingError("Media file is missing.")
+
+    path_parts = urlparse(media_url).path.split("/")
+
+    resource_type = None
+
+    for index, part in enumerate(path_parts):
+        if part in ("image", "video", "raw"):
+            resource_type = part
+            break
+
+    if not resource_type:
+        raise MetaPublishingError(
+            "Unable to identify Cloudinary media resource type."
+        )
+
+    try:
+        resource = cloudinary.api.resource(
+            post.media.name,
+            resource_type=resource_type
+        )
+    except Exception as exc:
+        raise MetaPublishingError(
+            "Unable to retrieve media information from Cloudinary."
+        ) from exc
+
+    media_format = (resource.get("format") or "").lower()
+
+    if not media_format:
+        raise MetaPublishingError(
+            "Cloudinary did not return the media format."
+        )
+
+    return {
+        "resource_type": resource_type,
+        "format": media_format,
+        "url": media_url,
+        "public_id": post.media.name,
+    }
 
 def get_access_token(account):
     if not account.access_token:
@@ -118,16 +166,13 @@ def publish_facebook(post, account):
     media_url = get_media_url(post)
 
     if not account.page_id:
-        raise MetaPublishingError(
-            "Facebook Page ID is missing."
-        )
+        raise MetaPublishingError("Facebook Page ID is missing.")
 
     if not caption and not media_url:
         raise MetaPublishingError(
             "A caption or media file is required."
         )
 
-    # Text-only Facebook post
     if not media_url:
         result = graph_post(
             f"{account.page_id}/feed",
@@ -138,12 +183,13 @@ def publish_facebook(post, account):
         )
 
     else:
-        extension = os.path.splitext(
-            post.media.name
-        )[1].lower()
+        media = get_media_info(post, media_url)
+        resource_type = media["resource_type"]
+        media_format = media["format"]
 
-        # Image post
-        if extension in [".jpg", ".jpeg", ".png", ".webp"]:
+        if resource_type == "image" and media_format in [
+            "jpg", "jpeg", "png", "bmp", "gif", "tiff"
+        ]:
             result = graph_post(
                 f"{account.page_id}/photos",
                 {
@@ -154,8 +200,9 @@ def publish_facebook(post, account):
                 }
             )
 
-        # Video post
-        elif extension in [".mp4", ".mov"]:
+        elif resource_type == "video" and media_format in [
+            "mp4", "mov"
+        ]:
             result = graph_post(
                 f"{account.page_id}/videos",
                 {
@@ -167,7 +214,8 @@ def publish_facebook(post, account):
 
         else:
             raise MetaPublishingError(
-                "Unsupported Facebook media format."
+                f"Unsupported Facebook media: "
+                f"{resource_type}/{media_format}"
             )
 
     external_id = result.get("id")
@@ -178,7 +226,6 @@ def publish_facebook(post, account):
         )
 
     return external_id
-
 
 def publish_instagram(post, account):
     token = get_access_token(account)
@@ -195,19 +242,42 @@ def publish_instagram(post, account):
             "Instagram publishing requires an image or video."
         )
 
-    extension = os.path.splitext(
-        post.media.name
-    )[1].lower()
+    media = get_media_info(post, media_url)
 
-    if extension in [".jpg", ".jpeg", ".png", ".webp"]:
+    resource_type = media["resource_type"]
+    media_format = media["format"]
+
+    is_video = resource_type == "video"
+
+    if resource_type == "image":
+        if media_format not in [
+            "jpg", "jpeg", "png", "webp"
+        ]:
+            raise MetaPublishingError(
+                f"Unsupported Instagram image format: {media_format}"
+            )
+
+        # Instagram supports JPEG images.
+        # Convert PNG/WebP to JPEG through Cloudinary URL transformation.
+        try:
+            instagram_image_url, _ = cloudinary.utils.cloudinary_url(
+                media["public_id"],
+                resource_type="image",
+                format="jpg",
+                secure=True,
+            )
+        except Exception as exc:
+            raise MetaPublishingError(
+                "Unable to generate Instagram-compatible image URL."
+            ) from exc
+
         container_data = {
-            "image_url": media_url,
+            "image_url": instagram_image_url,
             "caption": caption,
             "access_token": token,
         }
 
-    elif extension in [".mp4", ".mov"]:
-        # Video publishing as Instagram Reel
+    elif is_video and media_format in ["mp4", "mov"]:
         container_data = {
             "media_type": "REELS",
             "video_url": media_url,
@@ -217,7 +287,8 @@ def publish_instagram(post, account):
 
     else:
         raise MetaPublishingError(
-            "Unsupported Instagram media format."
+            f"Unsupported Instagram media: "
+            f"{resource_type}/{media_format}"
         )
 
     # Step 1: Create media container
@@ -234,7 +305,7 @@ def publish_instagram(post, account):
         )
 
     # Step 2: Wait for video processing
-    if extension in [".mp4", ".mov"]:
+    if is_video:
         ready = False
 
         for _ in range(24):

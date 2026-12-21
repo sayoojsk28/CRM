@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "cloudinary_storage",
     "cloudinary",
+    'rest_framework_simplejwt.token_blacklist',
 ]
 
 MIDDLEWARE = [

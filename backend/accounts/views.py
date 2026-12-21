@@ -31,6 +31,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, OpenApiResponse
 from .utils import encrypt_token
 from .utils import decrypt_token
+from django.db.models import Q
 
 
 from .models import (
@@ -51,7 +52,8 @@ from .serializers import (
     WorkspaceClientSerializer,
     NotificationSerializer,
     MetaPageSelectionSerializer,
-    AuditLogSerializer
+    AuditLogSerializer,
+    PasswordChangeSerializer,
 )
 
 from .services.meta_publishing import (
@@ -113,6 +115,18 @@ class IsAgencyAdmin(IsAuthenticated):
             client__isnull=True,
         ).exists()
 
+# class IsManagerOrClient(IsAuthenticated):
+#     def has_permission(self, request, view):
+#         if not super().has_permission(request, view):
+#             return False
+
+#         return Membership.objects.filter(
+#             user=request.user,
+#             role__name__in=["Manager", "Client"],
+#             client__is_active=True,
+#         ).exists()
+
+
 class IsManagerOrClient(IsAuthenticated):
     def has_permission(self, request, view):
         if not super().has_permission(request, view):
@@ -121,7 +135,15 @@ class IsManagerOrClient(IsAuthenticated):
         return Membership.objects.filter(
             user=request.user,
             role__name__in=["Manager", "Client"],
-            client__is_active=True,
+        ).filter(
+            Q(
+                role__name="Manager",
+                client__is_active=True,
+            ) |
+            Q(
+                role__name="Client",
+                workspace_client__is_active=True,
+            )
         ).exists()
 
 class IsAgencyManager(IsAuthenticated):
@@ -239,6 +261,48 @@ class LoginAPIView(APIView):
         if serializer.is_valid():
             return Response(
                 serializer.validated_data["response"],
+                status=status.HTTP_200_OK
+            )
+
+        return Response(
+            serializer.errors,
+            status=status.HTTP_400_BAD_REQUEST
+        )
+
+
+@extend_schema(
+    request=PasswordChangeSerializer,
+    responses={
+        200: OpenApiResponse(
+            description="Password changed successfully."
+        ),
+        400: OpenApiResponse(
+            description="Password validation failed."
+        ),
+    },
+    tags=["Authentication"],
+)
+class PasswordChangeAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(
+            data=request.data,
+            context={"request": request}
+        )
+
+        if serializer.is_valid():
+            user = serializer.save()
+
+            create_audit_log(
+                request=request,
+                action="update",
+                description=f"{user.username} changed their password.",
+                actor=user,
+            )
+
+            return Response(
+                {"detail": "Password changed successfully."},
                 status=status.HTTP_200_OK
             )
 
@@ -448,11 +512,22 @@ class MyWorkspacesAPIView(ListAPIView):
     permission_classes = [IsManagerOrClient]
 
     def get_queryset(self):
-        return Client.objects.filter(
-            memberships__user=self.request.user,
-            memberships__role__name__in=["Manager", "Client"],
+        user = self.request.user
+
+        manager_workspaces = Client.objects.filter(
+            memberships__user=user,
+            memberships__role__name="Manager",
             is_active=True,
-        ).distinct().order_by("name")
+        )
+
+        client_workspaces = Client.objects.filter(
+            workspace_clients__memberships__user=user,
+            workspace_clients__memberships__role__name="Client",
+            workspace_clients__is_active=True,
+            is_active=True,
+        )
+
+        return (manager_workspaces | client_workspaces).distinct().order_by("name")
 # -----------------------------
 # Brand Profile
 # -----------------------------
@@ -2329,11 +2404,12 @@ class CampaignPostDetailAPIView(APIView):
 # Content Planning List and Create
 # -----------------------------
 
+
 class ContentPlanListCreateAPIView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
-    def get_manager_client(self, request, client_id):
+    def get_accessible_client(self, request, client_id):
         client = Client.objects.filter(
             pk=client_id,
             is_active=True
@@ -2342,19 +2418,28 @@ class ContentPlanListCreateAPIView(APIView):
         if not client:
             return None
 
-        membership = Membership.objects.filter(
+        # Manager access
+        is_manager = Membership.objects.filter(
             user=request.user,
             client=client,
             role__name__iexact="Manager"
         ).exists()
 
-        if not membership:
+        # Client access through WorkspaceClient
+        is_client = Membership.objects.filter(
+            user=request.user,
+            role__name__iexact="Client",
+            workspace_client__workspace=client,
+            workspace_client__is_active=True
+        ).exists()
+
+        if not (is_manager or is_client):
             return None
 
         return client
 
     def get(self, request, client_id):
-        client = self.get_manager_client(request, client_id)
+        client = self.get_accessible_client(request, client_id)
 
         if not client:
             return Response(
@@ -2363,9 +2448,10 @@ class ContentPlanListCreateAPIView(APIView):
             )
 
         plans = ContentPlan.objects.filter(
-            client=client,
-            manager=request.user
-        ).select_related("campaign").order_by("-created_at")
+            client=client
+        ).select_related(
+            "campaign", "manager"
+        ).order_by("-created_at")
 
         serializer = ContentPlanSerializer(
             plans,
@@ -2383,12 +2469,25 @@ class ContentPlanListCreateAPIView(APIView):
         responses={201: ContentPlanSerializer}
     )
     def post(self, request, client_id):
-        client = self.get_manager_client(request, client_id)
+        client = self.get_accessible_client(request, client_id)
 
         if not client:
             return Response(
                 {"detail": "You do not have access to this workspace."},
                 status=status.HTTP_404_NOT_FOUND
+            )
+
+        # Only Managers can create content plans
+        is_manager = Membership.objects.filter(
+            user=request.user,
+            client=client,
+            role__name__iexact="Manager"
+        ).exists()
+
+        if not is_manager:
+            return Response(
+                {"detail": "Only managers can create content plans."},
+                status=status.HTTP_403_FORBIDDEN
             )
 
         serializer = ContentPlanSerializer(
@@ -2410,7 +2509,6 @@ class ContentPlanListCreateAPIView(APIView):
             serializer.data,
             status=status.HTTP_201_CREATED
         )
-
 
 # -----------------------------
 # Content Planning Details / Update / Delete
@@ -2620,6 +2718,30 @@ class ClientPostListAPIView(ClientPostBaseAPIView):
         return Response(serializer.data)
 
 
+class ClientApprovedPostListAPIView(ClientPostBaseAPIView):
+
+    def get(self, request):
+        workspace_client_ids = self.get_workspace_clients(request)
+
+        posts = Post.objects.filter(
+            workspace_client_id__in=workspace_client_ids,
+            status="approved"
+        ).select_related(
+            "client",
+            "manager",
+            "workspace_client",
+            "campaign"
+        ).prefetch_related(
+            "social_accounts"
+        ).order_by("-created_at")
+
+        serializer = PostSerializer(
+            posts,
+            many=True,
+            context={"request": request}
+        )
+
+        return Response(serializer.data)
 
 
 class ClientPostApproveAPIView(ClientPostBaseAPIView):

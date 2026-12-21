@@ -34,6 +34,8 @@ from .views import (
     AuditLogAPIView,
     LogoutAPIView,
     ManagerAuditLogAPIView,
+    PasswordChangeAPIView,
+    ClientApprovedPostListAPIView,
     
 )
 
@@ -199,6 +201,17 @@ urlpatterns = [
     "manager/audit-logs/",
     ManagerAuditLogAPIView.as_view(),
     name="manager-audit-logs",
-),
+    ),
+    path(
+    "change-password/",
+    PasswordChangeAPIView.as_view(),
+    name="change-password"
+    ),
+    path(
+    "client/approved-posts/",
+    ClientApprovedPostListAPIView.as_view(),
+    name="client-approved-post-list"
+    ),
+   
 
 ]  

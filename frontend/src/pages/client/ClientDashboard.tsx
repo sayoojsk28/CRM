@@ -8,6 +8,7 @@ import {
   InstagramIcon,
   TableIcon,
   BarChartIcon,
+  LockIcon
 } from "@/icons";
 
 const clientOptions = [
@@ -71,6 +72,16 @@ const clientOptions = [
     light: "bg-pink-50 text-pink-600",
     path: "/client/social-accounts",
   },
+  {
+  number: "07",
+  title: "Change Password",
+  description:
+    "Update your account password and keep your account secure.",
+  icon: LockIcon,
+  accent: "bg-slate-500",
+  light: "bg-slate-100 text-slate-600",
+  path: "/client/change-password",
+},
 ];
 
 export default function ClientDashboard() {

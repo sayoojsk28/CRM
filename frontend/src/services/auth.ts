@@ -52,3 +52,38 @@ export async function logoutUser(accessToken: string): Promise<void> {
     throw new Error("Logout failed.");
   }
 }
+
+
+export async function changePassword(
+  accessToken: string,
+  oldPassword: string,
+  newPassword: string,
+  confirmPassword: string
+): Promise<void> {
+  const response = await fetch(`${API_URL}/change-password/`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      old_password: oldPassword,
+      new_password: newPassword,
+      confirm_password: confirmPassword,
+    }),
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    const errorMessage =
+      data.old_password?.[0] ||
+      data.new_password?.[0] ||
+      data.confirm_password?.[0] ||
+      data.detail ||
+      "Password change failed.";
+
+    throw new Error(errorMessage);
+  }
+}
+

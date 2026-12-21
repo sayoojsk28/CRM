@@ -561,6 +561,14 @@ export async function getClientPendingPosts(): Promise<Post[]> {
   return handleResponse<Post[]>(response);
 }
 
+export async function getClientApprovedPosts(): Promise<Post[]> {
+  const response = await fetch(`${API_URL}/client/approved-posts/`, {
+    headers: getAuthHeaders(),
+  });
+
+  return handleResponse<Post[]>(response);
+}
+
 export async function approveClientPost(postId: number): Promise<{
   detail: string;
   post_id: number;
