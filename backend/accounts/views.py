@@ -1901,6 +1901,7 @@ class PublishPostAPIView(APIView):
 # Campaign List and Create
 # -----------------------------
 
+
 class CampaignListCreateAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -1919,9 +1920,18 @@ class CampaignListCreateAPIView(APIView):
         ).select_related("role").filter(
             models.Q(
                 role__name__iexact="Admin",
-                client__isnull=True
+                client__isnull=True,
+                workspace_client__isnull=True
             )
-            | models.Q(client=client)
+            | models.Q(
+                role__name__iexact="Manager",
+                client=client
+            )
+            | models.Q(
+                role__name__iexact="Client",
+                workspace_client__workspace=client,
+                workspace_client__is_active=True
+            )
         ).first()
 
         if not membership:
@@ -1930,7 +1940,10 @@ class CampaignListCreateAPIView(APIView):
         return client, membership.role.name.strip().lower()
 
     def get(self, request, client_id):
-        client, role = self.get_client_and_role(request, client_id)
+        client, role = self.get_client_and_role(
+            request,
+            client_id
+        )
 
         if not client:
             return Response(
@@ -1938,12 +1951,18 @@ class CampaignListCreateAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        campaigns = Campaign.objects.filter(client=client)
+        campaigns = Campaign.objects.filter(
+            client=client
+        )
 
         if role == "manager":
-            campaigns = campaigns.filter(manager=request.user)
+            campaigns = campaigns.filter(
+                manager=request.user
+            )
 
         elif role == "client":
+            # Client can view all campaigns
+            # belonging to their assigned workspace.
             pass
 
         elif role != "admin":
@@ -1954,7 +1973,11 @@ class CampaignListCreateAPIView(APIView):
 
         campaigns = campaigns.order_by("-created_at")
 
-        serializer = CampaignSerializer(campaigns, many=True)
+        serializer = CampaignSerializer(
+            campaigns,
+            many=True
+        )
+
         return Response(serializer.data)
 
     @extend_schema(
@@ -1962,7 +1985,10 @@ class CampaignListCreateAPIView(APIView):
         responses={201: CampaignSerializer}
     )
     def post(self, request, client_id):
-        client, role = self.get_client_and_role(request, client_id)
+        client, role = self.get_client_and_role(
+            request,
+            client_id
+        )
 
         if not client:
             return Response(
@@ -1976,7 +2002,10 @@ class CampaignListCreateAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        serializer = CampaignSerializer(data=request.data)
+        serializer = CampaignSerializer(
+            data=request.data
+        )
+
         serializer.is_valid(raise_exception=True)
 
         campaign = serializer.save(
@@ -2003,6 +2032,7 @@ class CampaignListCreateAPIView(APIView):
             serializer.data,
             status=status.HTTP_201_CREATED
         )
+
 # -----------------------------
 # Campaign Details / Update / Delete
 # -----------------------------
@@ -2175,36 +2205,119 @@ class CampaignDetailAPIView(APIView):
 # Campaign Post Creation
 # -----------------------------
 
+
 class CampaignPostListCreateAPIView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
-    @extend_schema(
-        request=PostSerializer,
-        responses={201: PostSerializer}
-    )
-    def post(self, request, client_id, campaign_id):
+    def get_client_and_role(self, request, client_id):
         client = Client.objects.filter(
             pk=client_id,
             is_active=True
         ).first()
 
         if not client:
-            return Response(
-                {"detail": "Workspace not found."},
-                status=status.HTTP_404_NOT_FOUND
-            )
+            return None, None
 
         membership = Membership.objects.filter(
             user=request.user,
-            client=client,
-            role__name__iexact="Manager"
-        ).exists()
+            agency=client.agency,
+        ).select_related("role").filter(
+            models.Q(
+                role__name__iexact="Admin",
+                client__isnull=True,
+                workspace_client__isnull=True
+            )
+            | models.Q(
+                role__name__iexact="Manager",
+                client=client
+            )
+            | models.Q(
+                role__name__iexact="Client",
+                workspace_client__workspace=client,
+                workspace_client__is_active=True
+            )
+        ).first()
 
         if not membership:
+            return None, None
+
+        return client, membership.role.name.strip().lower()
+
+    def get(self, request, client_id, campaign_id):
+        client, role = self.get_client_and_role(
+            request,
+            client_id
+        )
+
+        if not client:
             return Response(
-                {"detail": "You do not have access to this workspace."},
+                {"detail": "Workspace not found or access denied."},
                 status=status.HTTP_404_NOT_FOUND
+            )
+
+        campaign = Campaign.objects.filter(
+            pk=campaign_id,
+            client=client
+        ).first()
+
+        if not campaign:
+            return Response(
+                {"detail": "Campaign not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if role == "manager" and campaign.manager_id != request.user.id:
+            return Response(
+                {"detail": "You do not have access to this campaign."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if role not in ["admin", "manager", "client"]:
+            return Response(
+                {"detail": "You do not have permission to view posts."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        posts = Post.objects.filter(
+            client=client,
+            campaign=campaign
+        ).select_related(
+            "manager",
+            "campaign"
+        ).order_by("-created_at")
+
+        serializer = PostSerializer(
+            posts,
+            many=True,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        return Response(serializer.data)
+
+    @extend_schema(
+        request=PostSerializer,
+        responses={201: PostSerializer}
+    )
+    def post(self, request, client_id, campaign_id):
+        client, role = self.get_client_and_role(
+            request,
+            client_id
+        )
+
+        if not client:
+            return Response(
+                {"detail": "Workspace not found or access denied."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if role != "manager":
+            return Response(
+                {"detail": "Only managers can create campaign posts."},
+                status=status.HTTP_403_FORBIDDEN
             )
 
         campaign = get_object_or_404(
@@ -2254,6 +2367,7 @@ class CampaignPostListCreateAPIView(APIView):
             serializer.data,
             status=status.HTTP_201_CREATED
         )
+
 # -----------------------------
 # Campaign Post Details / Update / Delete
 # -----------------------------

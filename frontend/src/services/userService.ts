@@ -1070,3 +1070,15 @@ export async function getManagerAuditLogs(
 
   return handleResponse<AuditLogResponse>(response);
 }
+
+export async function getClientCampaignPosts(
+  clientId: number,
+  campaignId: number
+): Promise<Post[]> {
+  const response = await fetch(
+    `${API_URL}/clients/${clientId}/campaigns/${campaignId}/posts/`,
+    { headers: getAuthHeaders() }
+  );
+
+  return handleResponse<Post[]>(response);
+}

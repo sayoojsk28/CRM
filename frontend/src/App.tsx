@@ -52,6 +52,8 @@ import ManagerChangePassword from "@/pages/manager/ManagerChangePassword";
 import ClientChangePassword from "@/pages/client/ClientChangePassword";
 import ApprovedPosts from "@/pages/client/ApprovedPosts";
 import ClientContentCalendar from "@/pages/client/ClientContentCalendar";
+import ClientCampaigns from "@/pages/client/ClientCampaigns";
+import ClientCampaignPosts from "@/pages/client/ClientCampaignPosts";
 
 export default function App() {
   return (
@@ -191,6 +193,15 @@ export default function App() {
   path="/client/approved-posts"
   element={<ApprovedPosts />}
 />
+<Route
+      path="/client/campaigns"
+      element={<ClientCampaigns />}
+    />
+
+    <Route
+      path="/client/campaigns/:campaignId/posts"
+      element={<ClientCampaignPosts />}
+    />
   </Route>
 </Route>
 
