@@ -124,6 +124,17 @@ export async function updateUser(
   return handleResponse<ManagedUser>(response);
 }
 
+export async function deactivateUser(
+  id: number
+): Promise<{ detail: string }> {
+  const response = await fetch(`${API_URL}/users/${id}/`, {
+    method: "DELETE",
+    headers: getAuthHeaders(),
+  });
+
+  return handleResponse<{ detail: string }>(response);
+}
+
 // Get all client workspaces
 export async function getClientWorkspaces(): Promise<ClientWorkspace[]> {
   const response = await fetch(`${API_URL}/clients/`, {
@@ -1000,4 +1011,54 @@ export async function selectMetaPage(
   );
 
   return handleResponse<MetaPageSelectionResponse>(response);
+}
+
+
+export interface AuditLog {
+  id: number;
+  actor: number | null;
+  actor_name: string;
+  actor_role: string;
+  client: number | null;
+  client_name: string | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  description: string;
+  metadata: Record<string, unknown>;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface AuditLogResponse {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: AuditLog[];
+}
+
+export async function getAuditLogs(
+  page: number = 1
+): Promise<AuditLogResponse> {
+  const response = await fetch(
+    `${API_URL}/audit-logs/?page=${page}`,
+    {
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return handleResponse<AuditLogResponse>(response);
+}
+
+export async function getManagerAuditLogs(
+  page: number = 1
+): Promise<AuditLogResponse> {
+  const response = await fetch(
+    `${API_URL}/manager/audit-logs/?page=${page}`,
+    {
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return handleResponse<AuditLogResponse>(response);
 }

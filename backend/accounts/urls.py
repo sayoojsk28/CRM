@@ -31,6 +31,9 @@ from .views import (
     ClientPostListAPIView,
     MetaOAuthStartAPIView,
     MetaOAuthCallbackAPIView,
+    AuditLogAPIView,
+    LogoutAPIView,
+    ManagerAuditLogAPIView,
     
 )
 
@@ -189,6 +192,13 @@ urlpatterns = [
     "clients/<int:client_id>/posts/<int:post_id>/publish/",
     PublishPostAPIView.as_view(),
     name="manager-post-publish"
+    ),
+    path("audit-logs/", AuditLogAPIView.as_view(), name="audit-logs"),
+    path("logout/", LogoutAPIView.as_view(), name="logout"),
+    path(
+    "manager/audit-logs/",
+    ManagerAuditLogAPIView.as_view(),
+    name="manager-audit-logs",
 ),
 
 ]  

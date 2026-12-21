@@ -3,18 +3,29 @@ import NotificationDropdown from "@/components/shared/header/notification-dropdo
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { logoutUser } from "@/services/auth.ts";
 
 export default function AppHeader() {
   const [showLogoutDialog, setShowLogoutDialog] = useState(false);
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("refreshToken");
-    localStorage.removeItem("user");
+  const handleLogout = async () => {
+    const accessToken = localStorage.getItem("accessToken");
 
-    setShowLogoutDialog(false);
-    navigate("/", { replace: true });
+    try {
+      if (accessToken) {
+        await logoutUser(accessToken);
+      }
+    } catch (error) {
+      console.error("Logout API error:", error);
+    } finally {
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("refreshToken");
+      localStorage.removeItem("user");
+
+      setShowLogoutDialog(false);
+      navigate("/", { replace: true });
+    }
   };
 
   return (

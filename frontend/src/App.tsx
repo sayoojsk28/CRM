@@ -45,6 +45,8 @@ import ContentCalendarPage from "@/pages/manager/ContentCalendarPage";
 import ClientDashboard from "@/pages/client/ClientDashboard";
 import CheckPosts from "@/pages/client/CheckPosts";
 import ApprovalsPage from "@/pages/manager/ApprovalsPage";
+import AuditLogsPage from "./pages/admin/users/AuditLogsPage";
+import ManagerAuditLogsPage from "./pages/manager/ManagerAuditLogsPage";
 
 export default function App() {
   return (
@@ -74,6 +76,10 @@ export default function App() {
 <Route
   path="/admin/campaigns/:campaignId"
   element={<AdminCampaignDetailsPage />}
+/>
+<Route
+  path="/admin/audit-logs"
+  element={<AuditLogsPage />}
 />
 
           {/* Existing template pages */}
@@ -141,6 +147,10 @@ export default function App() {
 <Route
   path="/manager/approvals"
   element={<ApprovalsPage />}
+/>
+<Route
+  path="/manager/audit-logs"
+  element={<ManagerAuditLogsPage />}
 />
         </Route>
       </Route>

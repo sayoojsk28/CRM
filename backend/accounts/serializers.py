@@ -1,4 +1,6 @@
 
+from accounts.services.audit import create_audit_log
+
 from rest_framework import serializers
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -6,6 +8,7 @@ from django.db import transaction
 
 from .models import (
     Agency,
+    AuditLog,
     Client,
     Membership,
     Role,
@@ -18,6 +21,7 @@ from .models import (
     PostPublication,
 )
 from .models import Notification
+from accounts.services.audit import create_audit_log
 
 
 User = get_user_model()
@@ -267,6 +271,17 @@ class LoginSerializer(serializers.Serializer):
                 "clients": clients,
             }
         }
+        request = self.context.get("request")
+
+        create_audit_log(
+            request=request,
+            action="login",
+            description=f"{user.username} logged in successfully.",
+            actor=user,
+            agency=membership.agency,
+            client=membership.client,
+            actor_role=membership.role.name,
+            )
 
         return attrs
 
@@ -1015,3 +1030,36 @@ class NotificationSerializer(serializers.ModelSerializer):
 
 class MetaPageSelectionSerializer(serializers.Serializer):
     page_id = serializers.CharField()
+
+
+class AuditLogSerializer(serializers.ModelSerializer):
+    actor_name = serializers.SerializerMethodField()
+    client_name = serializers.CharField(
+        source="client.name",
+        read_only=True,
+        default=None
+    )
+
+    class Meta:
+        model = AuditLog
+        fields = [
+            "id",
+            "actor",
+            "actor_name",
+            "actor_role",
+            "client",
+            "client_name",
+            "action",
+            "target_type",
+            "target_id",
+            "description",
+            "metadata",
+            "ip_address",
+            "created_at",
+        ]
+
+    def get_actor_name(self, obj):
+        if not obj.actor:
+            return "System"
+
+        return obj.actor.get_full_name() or obj.actor.username

@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 from django.urls import reverse
+# from streamlit import user
 from .models import MetaOAuthState
 import requests
 from django.utils import timezone
@@ -34,7 +35,7 @@ from .utils import decrypt_token
 
 from .models import (
     Agency, Client, Membership, BrandProfile,
-    SocialMediaAccount, Post, Campaign,ContentPlan, WorkspaceClient,Notification,PostPublication
+    SocialMediaAccount, Post, Campaign,ContentPlan, WorkspaceClient,Notification,PostPublication,AuditLog
 )
 
 from .serializers import (
@@ -49,7 +50,8 @@ from .serializers import (
     ContentPlanSerializer,
     WorkspaceClientSerializer,
     NotificationSerializer,
-    MetaPageSelectionSerializer
+    MetaPageSelectionSerializer,
+    AuditLogSerializer
 )
 
 from .services.meta_publishing import (
@@ -57,7 +59,13 @@ from .services.meta_publishing import (
     publish_instagram,
     MetaPublishingError,
 )
+from accounts.services.audit import create_audit_log
+from rest_framework.pagination import PageNumberPagination
 
+
+class AuditLogPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = None
 
 User = get_user_model()
 
@@ -116,6 +124,19 @@ class IsManagerOrClient(IsAuthenticated):
             client__is_active=True,
         ).exists()
 
+class IsAgencyManager(IsAuthenticated):
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+
+        return Membership.objects.filter(
+            user=request.user,
+            role__name__iexact="Manager",
+            client__isnull=False,
+            client__is_active=True,
+        ).exists()
+
 
 # class MyWorkspacesAPIView(ListAPIView):
 #     serializer_class = ClientSerializer
@@ -165,7 +186,22 @@ class ClientListCreateAPIView(generics.ListCreateAPIView):
             client__isnull=True,
         )
 
-        serializer.save(agency=admin_membership.agency)
+        client = serializer.save(agency=admin_membership.agency)
+
+        create_audit_log(
+            request=self.request,
+            action="create",
+            description=f"Company '{client.name}' was created.",
+            target=client,
+            agency=admin_membership.agency,
+            client=client,
+            actor=self.request.user,
+            actor_role="Admin",
+            metadata={
+                "company_name": client.name,
+            },
+        )
+
 
 # -----------------------------
 # Client Details / Update / Deactivate
@@ -195,7 +231,10 @@ class LoginAPIView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        serializer = LoginSerializer(data=request.data)
+        serializer = LoginSerializer(
+            data=request.data,
+            context={"request": request}
+            )
 
         if serializer.is_valid():
             return Response(
@@ -235,7 +274,53 @@ class AdminUserListCreateAPIView(generics.ListCreateAPIView):
 
     @transaction.atomic
     def perform_create(self, serializer):
-        serializer.save()
+        user = serializer.save()
+
+        admin_membership = Membership.objects.filter(
+            user=self.request.user,
+            role__name__iexact="Admin",
+            client__isnull=True,
+            workspace_client__isnull=True,
+        ).select_related("agency").first()
+
+        memberships = Membership.objects.filter(
+            user=user
+        ).select_related(
+            "role",
+            "client",
+            "workspace_client__workspace"
+        )
+
+        role_name = memberships.first().role.name
+
+        workspace_details = []
+
+        for membership in memberships:
+            if membership.client:
+                workspace = membership.client
+            elif membership.workspace_client:
+                workspace = membership.workspace_client.workspace
+            else:
+                continue
+
+            workspace_details.append({
+                "id": workspace.id,
+                "name": workspace.name,
+            })
+
+        create_audit_log(
+            request=self.request,
+            action="create",
+            description=f"{role_name} account '{user.username}' was created.",
+            target=user,
+            agency=admin_membership.agency,
+            actor=self.request.user,
+            actor_role="Admin",
+            metadata={
+                "role": role_name,
+                "assigned_workspaces": workspace_details,
+            },
+        )
 
 
 # -----------------------------
@@ -260,7 +345,65 @@ class AdminUserDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
 
     @transaction.atomic
     def perform_update(self, serializer):
+        user = self.get_object()
+
+        admin_membership = Membership.objects.get(
+            user=self.request.user,
+            role__name__iexact="Admin",
+            client__isnull=True,
+            workspace_client__isnull=True,
+        )
+
+        def get_assignment_details():
+            memberships = Membership.objects.filter(
+                user=user
+            ).select_related(
+                "role",
+                "client",
+                "workspace_client__workspace"
+            )
+
+            role_name = memberships.first().role.name if memberships.exists() else None
+
+            workspace_details = []
+
+            for membership in memberships:
+                if membership.client:
+                    workspace = membership.client
+                elif membership.workspace_client:
+                    workspace = membership.workspace_client.workspace
+                else:
+                    continue
+
+                workspace_details.append({
+                    "id": workspace.id,
+                    "name": workspace.name,
+                })
+
+            return {
+                "role": role_name,
+                "assigned_workspaces": workspace_details,
+            }
+
+        old_details = get_assignment_details()
+
         serializer.save()
+
+        new_details = get_assignment_details()
+
+        create_audit_log(
+            request=self.request,
+            action="update",
+            description=f"User account '{user.username}' was updated.",
+            target=user,
+            agency=admin_membership.agency,
+            actor=self.request.user,
+            actor_role="Admin",
+            metadata={
+                "before": old_details,
+                "after": new_details,
+                },
+        )
 
     def destroy(self, request, *args, **kwargs):
         user = self.get_object()
@@ -271,8 +414,29 @@ class AdminUserDetailAPIView(generics.RetrieveUpdateDestroyAPIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        admin_membership = Membership.objects.get(
+            user=request.user,
+            role__name__iexact="Admin",
+            client__isnull=True,
+            workspace_client__isnull=True,
+        )
+
         user.is_active = False
         user.save(update_fields=["is_active"])
+
+        create_audit_log(
+            request=request,
+            action="delete",
+            description=f"User account '{user.username}' was deactivated.",
+            target=user,
+            agency=admin_membership.agency,
+            actor=request.user,
+            actor_role="Admin",
+            metadata={
+                "is_active": False,
+                "deactivated_user": user.username,
+            },
+        )
 
         return Response(
             {"detail": "User deactivated successfully."},
@@ -394,10 +558,27 @@ class BrandProfileAPIView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        serializer.save(
+        profile = serializer.save(
             client=client,
             manager=request.user if role == "manager" else None
         )
+
+        create_audit_log(
+        request=request,
+        action="create",
+        description=f"Brand profile '{profile.business_name}' was created.",
+        target=profile,
+        agency=client.agency,
+        client=client,
+        actor=request.user,
+        actor_role=role.title(),
+        metadata={
+            "business_name": profile.business_name,
+            "industry": profile.industry,
+            "website": profile.website,
+            "preferred_platforms": profile.preferred_platforms,
+        },
+    )
 
         return Response(
             serializer.data,
@@ -437,7 +618,25 @@ class BrandProfileAPIView(APIView):
             context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+
+        profile = serializer.save()
+
+        create_audit_log(
+            request=request,
+            action="update",
+            description=f"Brand profile '{profile.business_name}' was updated.",
+            target=profile,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role=role.title(),
+            metadata={
+                "business_name": profile.business_name,
+                "industry": profile.industry,
+                "website": profile.website,
+                "preferred_platforms": profile.preferred_platforms,
+            },
+        )
 
         return Response(serializer.data)
 
@@ -480,9 +679,10 @@ class ManagerSocialMediaAccountAPIView(APIView):
         serializer = SocialMediaAccountSerializer(accounts, many=True)
         return Response(serializer.data)
     
+    
     @extend_schema(
-    request=SocialMediaAccountSerializer,
-    responses={201: SocialMediaAccountSerializer}
+        request=SocialMediaAccountSerializer,
+        responses={201: SocialMediaAccountSerializer}
     )
     def post(self, request, client_id):
         client = self.get_manager_client(request, client_id)
@@ -496,15 +696,27 @@ class ManagerSocialMediaAccountAPIView(APIView):
         serializer = SocialMediaAccountSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        serializer.save(
+        account = serializer.save(
             client=client,
             manager=request.user
+        )
+
+        create_audit_log(
+            request=request,
+            action="connect",
+            description=f"Social media account was connected for '{client.name}'.",
+            target=account,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
         )
 
         return Response(
             serializer.data,
             status=status.HTTP_201_CREATED
         )
+
 class MetaOAuthStartAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -1059,11 +1271,34 @@ class ManagerSocialMediaAccountDetailAPIView(APIView):
             data=request.data,
             partial=True
         )
+        
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        account = serializer.save()
+
+        create_audit_log(
+        request=request,
+        action="update",
+        description=(
+            f"{account.platform.title()} account "
+            f"'{account.account_name}' was updated."
+        ),
+        target=account,
+        agency=account.client.agency,
+        client=account.client,
+        actor=request.user,
+        actor_role="Manager",
+        metadata={
+            "platform": account.platform,
+            "account_name": account.account_name,
+        },
+    )
+
+
+
 
         return Response(serializer.data)
 
+    
     def delete(self, request, client_id, account_id):
         account = self.get_manager_account(request, client_id, account_id)
 
@@ -1073,8 +1308,32 @@ class ManagerSocialMediaAccountDetailAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+        account_name = account.account_name
+        platform = account.platform
+        client = account.client
+
+        create_audit_log(
+            request=request,
+            action="disconnect",
+            description=(
+                f"{platform.title()} account "
+                f"'{account_name}' was disconnected."
+            ),
+            target=account,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
+            metadata={
+                "platform": platform,
+                "account_name": account_name,
+            },
+        )
+
         account.delete()
+
         return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 
 # -----------------------------
@@ -1151,10 +1410,30 @@ class ManagerPostListCreateAPIView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        serializer.save(
-            client=client,
-            manager=request.user
+        
+        post = serializer.save(
+        client=client,
+        manager=request.user
         )
+
+        create_audit_log(
+            request=request,
+            action="create",
+            description=(
+                f"Post '{post.id}' was created "
+                f"for '{client.name}'."
+            ),
+            target=post,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
+            metadata={
+                "post_id": post.id,
+                "status": post.status,
+            },
+        )
+
 
         return Response(
             serializer.data,
@@ -1183,11 +1462,11 @@ class ManagerPostDetailAPIView(APIView):
             return None
 
         return client
-    @extend_schema(
-    request=PostSerializer,
-    responses={200: PostSerializer}
-    )
 
+    @extend_schema(
+        request=PostSerializer,
+        responses={200: PostSerializer}
+    )
     def patch(self, request, client_id, post_id):
         client = self.get_manager_client(request, client_id)
 
@@ -1217,26 +1496,44 @@ class ManagerPostDetailAPIView(APIView):
         previous_status = post.status
 
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        post = serializer.save()
 
-# Clear previous decline feedback when resubmitting
+        # Clear previous decline feedback when resubmitting
         if (
             previous_status == "declined"
             and post.status == "pending_approval"
-            ):
+        ):
             post.decline_reason = ""
             post.save(update_fields=["decline_reason", "updated_at"])
 
-# Notify client when a post is submitted for approval
+        # Notify client when a post is submitted for approval
         if (
             previous_status in ["draft", "declined"]
             and post.status == "pending_approval"
         ):
             create_post_approval_notification(post)
 
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        # Audit log for post update
+        create_audit_log(
+            request=request,
+            action="update",
+            description=f"Post '{post.id}' was updated.",
+            target=post,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
+            metadata={
+                "previous_status": previous_status,
+                "current_status": post.status,
+            },
+        )
 
-    
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK
+        )
+
     def delete(self, request, client_id, post_id):
         client = self.get_manager_client(request, client_id)
 
@@ -1253,13 +1550,32 @@ class ManagerPostDetailAPIView(APIView):
             manager=request.user
         )
 
+        # Store details before deleting the post
+        post_id_value = post.id
+        post_status = post.status
+
+        # Audit log for post deletion
+        create_audit_log(
+            request=request,
+            action="delete",
+            description=f"Post '{post_id_value}' was deleted.",
+            target=post,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
+            metadata={
+                "post_id": post_id_value,
+                "status": post_status,
+            },
+        )
+
         post.delete()
 
         return Response(
             {"detail": "Post deleted successfully."},
             status=status.HTTP_204_NO_CONTENT
         )
-
 
 class PublishPostAPIView(APIView):
     permission_classes = [IsAuthenticated]
@@ -1439,6 +1755,25 @@ class PublishPostAPIView(APIView):
                     publication.published_at = timezone.now()
                     publication.error_message = ""
                     publication.save()
+                    create_audit_log(
+                        request=request,
+                        action="publish",
+                        description=(
+                            f"Post '{post.id}' was published to "
+                            f"{account.platform} account '{account.account_name}'."
+                        ),
+                        target=post,
+                        agency=client.agency,
+                        client=client,
+                        actor=request.user,
+                        actor_role="Manager",
+                        metadata={
+                            "post_id": post.id,
+                            "platform": account.platform,
+                            "account_name": account.account_name,
+                            "external_post_id": external_id,
+                        },
+                )
 
                 results.append({
                     "account": account.account_name,
@@ -1569,16 +1904,30 @@ class CampaignListCreateAPIView(APIView):
         serializer = CampaignSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        serializer.save(
+        campaign = serializer.save(
             client=client,
             manager=request.user
+        )
+
+        # Audit log for campaign creation
+        create_audit_log(
+            request=request,
+            action="create",
+            description=f"Campaign '{campaign.id}' was created.",
+            target=campaign,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
+            metadata={
+                "campaign_id": campaign.id,
+            },
         )
 
         return Response(
             serializer.data,
             status=status.HTTP_201_CREATED
         )
-
 # -----------------------------
 # Campaign Details / Update / Delete
 # -----------------------------
@@ -1684,8 +2033,24 @@ class CampaignDetailAPIView(APIView):
             data=request.data,
             partial=True
         )
+
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        campaign = serializer.save()
+
+        # Audit log for campaign update
+        create_audit_log(
+            request=request,
+            action="update",
+            description=f"Campaign '{campaign.id}' was updated.",
+            target=campaign,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role=role.capitalize(),
+            metadata={
+                "campaign_id": campaign.id,
+            },
+        )
 
         return Response(serializer.data)
 
@@ -1706,6 +2071,24 @@ class CampaignDetailAPIView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        # Store campaign details before deletion
+        campaign_id_value = campaign.id
+
+        # Audit log for campaign deletion
+        create_audit_log(
+            request=request,
+            action="delete",
+            description=f"Campaign '{campaign_id_value}' was deleted.",
+            target=campaign,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role=role.capitalize(),
+            metadata={
+                "campaign_id": campaign_id_value,
+            },
+        )
+
         campaign.delete()
 
         return Response(
@@ -1725,7 +2108,6 @@ class CampaignPostListCreateAPIView(APIView):
         request=PostSerializer,
         responses={201: PostSerializer}
     )
-    
     def post(self, request, client_id, campaign_id):
         client = Client.objects.filter(
             pk=client_id,
@@ -1767,17 +2149,36 @@ class CampaignPostListCreateAPIView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        serializer.save(
+        post = serializer.save(
             client=client,
             manager=request.user,
             campaign=campaign
+        )
+
+        # Audit log for post creation
+        create_audit_log(
+            request=request,
+            action="create",
+            description=(
+                f"Post '{post.id}' was created "
+                f"under campaign '{campaign.id}'."
+            ),
+            target=post,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
+            metadata={
+                "post_id": post.id,
+                "campaign_id": campaign.id,
+                "status": post.status,
+            },
         )
 
         return Response(
             serializer.data,
             status=status.HTTP_201_CREATED
         )
-
 # -----------------------------
 # Campaign Post Details / Update / Delete
 # -----------------------------
@@ -1813,11 +2214,11 @@ class CampaignPostDetailAPIView(APIView):
         ).first()
 
         return client, post
-    @extend_schema(
-    request=PostSerializer,
-    responses={200: PostSerializer}
-    )
 
+    @extend_schema(
+        request=PostSerializer,
+        responses={200: PostSerializer}
+    )
     def patch(self, request, client_id, campaign_id, post_id):
         client, post = self.get_campaign_post(
             request, client_id, campaign_id, post_id
@@ -1842,20 +2243,43 @@ class CampaignPostDetailAPIView(APIView):
         previous_status = post.status
 
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        post = serializer.save()
 
+        # Clear previous decline feedback when resubmitting
         if (
             previous_status == "declined"
             and post.status == "pending_approval"
-            ):
+        ):
             post.decline_reason = ""
             post.save(update_fields=["decline_reason", "updated_at"])
 
+        # Notify client when post is submitted for approval
         if (
             previous_status in ["draft", "declined"]
             and post.status == "pending_approval"
         ):
             create_post_approval_notification(post)
+
+        # Audit log for campaign post update
+        create_audit_log(
+            request=request,
+            action="update",
+            description=(
+                f"Post '{post.id}' under campaign "
+                f"'{campaign_id}' was updated."
+            ),
+            target=post,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
+            metadata={
+                "post_id": post.id,
+                "campaign_id": campaign_id,
+                "previous_status": previous_status,
+                "current_status": post.status,
+            },
+        )
 
         return Response(serializer.data)
 
@@ -1870,13 +2294,36 @@ class CampaignPostDetailAPIView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
+        # Store details before deletion
+        post_id_value = post.id
+        post_status = post.status
+
+        # Audit log for campaign post deletion
+        create_audit_log(
+            request=request,
+            action="delete",
+            description=(
+                f"Post '{post_id_value}' under campaign "
+                f"'{campaign_id}' was deleted."
+            ),
+            target=post,
+            agency=client.agency,
+            client=client,
+            actor=request.user,
+            actor_role="Manager",
+            metadata={
+                "post_id": post_id_value,
+                "campaign_id": campaign_id,
+                "status": post_status,
+            },
+        )
+
         post.delete()
 
         return Response(
             {"detail": "Campaign post deleted successfully."},
             status=status.HTTP_204_NO_CONTENT
         )
-
 
 # -----------------------------
 # Content Planning List and Create
@@ -2173,6 +2620,8 @@ class ClientPostListAPIView(ClientPostBaseAPIView):
         return Response(serializer.data)
 
 
+
+
 class ClientPostApproveAPIView(ClientPostBaseAPIView):
 
     @transaction.atomic
@@ -2211,17 +2660,40 @@ class ClientPostApproveAPIView(ClientPostBaseAPIView):
             )
         )
 
+        # Audit Log
+        create_audit_log(
+            request=request,
+            action="approve",
+            description=(
+                f"Post #{post.id} was approved by "
+                f"{request.user.get_full_name()}."
+            ),
+            target=post,
+            agency=post.client.agency,
+            client=post.client,
+            actor=request.user,
+            actor_role="Client",
+            metadata={
+                "post_id": post.id,
+                "previous_status": "pending_approval",
+                "new_status": "approved",
+                "workspace_client_id": post.workspace_client_id,
+            },
+        )
+
         return Response({
             "detail": "Post approved successfully. Manager has been notified.",
             "post_id": post.id,
             "status": post.status
         })
 
+
 class ClientPostDeclineSerializer(serializers.Serializer):
     reason = serializers.CharField(
         required=True,
         allow_blank=False
     )
+
 
 class ClientPostDeclineAPIView(ClientPostBaseAPIView):
 
@@ -2277,9 +2749,88 @@ class ClientPostDeclineAPIView(ClientPostBaseAPIView):
             )
         )
 
+        # Audit Log
+        create_audit_log(
+            request=request,
+            action="decline",
+            description=(
+                f"Post #{post.id} was declined by "
+                f"{request.user.get_full_name()}."
+            ),
+            target=post,
+            agency=post.client.agency,
+            client=post.client,
+            actor=request.user,
+            actor_role="Client",
+            metadata={
+                "post_id": post.id,
+                "previous_status": "pending_approval",
+                "new_status": "declined",
+                "decline_reason": reason,
+                "workspace_client_id": post.workspace_client_id,
+            },
+        )
+
         return Response({
             "detail": "Post declined successfully. Manager has been notified.",
             "post_id": post.id,
             "status": post.status,
             "decline_reason": post.decline_reason
         })
+
+
+class AuditLogAPIView(generics.ListAPIView):
+    serializer_class = AuditLogSerializer
+    permission_classes = [IsAgencyAdmin]
+    pagination_class = AuditLogPagination
+
+    def get_queryset(self):
+        admin_memberships = Membership.objects.filter(
+            user=self.request.user,
+            role__name__iexact="Admin",
+            client__isnull=True,
+            workspace_client__isnull=True,
+        )
+
+        agency_ids = admin_memberships.values_list(
+            "agency_id",
+            flat=True
+        )
+
+        return AuditLog.objects.filter(
+            agency_id__in=agency_ids
+        ).select_related(
+            "actor",
+            "client",
+            "agency"
+        ).order_by("-created_at")
+
+class LogoutAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        create_audit_log(
+            request=request,
+            action="logout",
+            description=f"{request.user.username} logged out successfully.",
+            actor=request.user,
+        )
+
+        return Response(
+            {"detail": "Logged out successfully."},
+            status=status.HTTP_200_OK
+        )
+
+
+class ManagerAuditLogAPIView(generics.ListAPIView):
+    serializer_class = AuditLogSerializer
+    permission_classes = [IsAgencyManager]
+    pagination_class = AuditLogPagination
+
+    def get_queryset(self):
+        return AuditLog.objects.filter(
+            actor=self.request.user,
+            actor_role__iexact="Manager",
+        ).select_related(
+            "actor", "client", "agency"
+        ).order_by("-created_at")

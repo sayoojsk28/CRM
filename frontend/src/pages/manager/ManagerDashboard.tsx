@@ -139,6 +139,16 @@ const managerOptions = [
     light: "bg-sky-50 text-sky-600",
     path: "/manager/reports",
   },
+  {
+  number: "13",
+  title: "My Audit Logs",
+  description:
+    "Track your activities, post updates, approvals, publishing history and system changes.",
+  icon: GearIcon,
+  accent: "bg-rose-500",
+  light: "bg-rose-50 text-rose-600",
+  path: "/manager/audit-logs",
+},
 ];
 
 export default function ManagerDashboard() {

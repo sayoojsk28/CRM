@@ -38,3 +38,17 @@ export async function loginUser(
 
   return data as LoginResponse;
 }
+
+export async function logoutUser(accessToken: string): Promise<void> {
+  const response = await fetch(`${API_URL}/logout/`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error("Logout failed.");
+  }
+}

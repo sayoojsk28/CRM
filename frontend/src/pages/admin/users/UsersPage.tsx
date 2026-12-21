@@ -5,9 +5,11 @@ import {
   getUsers,
   getWorkspaces,
   updateUser,
+  deactivateUser,
   type ManagedUser,
   type UserPayload,
   type Workspace,
+  
 } from "@/services/userService";
 
 const emptyForm = {
@@ -166,7 +168,7 @@ export default function UsersPage() {
     setError("");
 
     try {
-      await updateUser(confirmUser.id, { is_active: false });
+      await deactivateUser(confirmUser.id);
       setConfirmUser(null);
       await loadData();
     } catch (err) {
