@@ -216,19 +216,22 @@ class LoginSerializer(serializers.Serializer):
         username = attrs.get("username")
         password = attrs.get("password")
 
-        user = authenticate(
-            username=username,
-            password=password
-        )
+        user = User.objects.filter(username=username).first()
+
+        if user and user.check_password(password):
+            if not user.is_active:
+                raise serializers.ValidationError({
+                    "detail": "Your account has been deactivated. Please contact your administrator."
+                })
+
+            user = authenticate(
+                username=username,
+                password=password
+            )
 
         if not user:
             raise serializers.ValidationError(
                 {"detail": "Invalid username or password."}
-            )
-
-        if not user.is_active:
-            raise serializers.ValidationError(
-                {"detail": "This account is inactive."}
             )
 
         memberships = list(
@@ -729,6 +732,15 @@ class BrandProfileSerializer(serializers.ModelSerializer):
         ]
 
 class SocialMediaAccountSerializer(serializers.ModelSerializer):
+    client_name = serializers.CharField(
+    source="client.name",
+    read_only=True
+    )
+
+    manager_name = serializers.CharField(
+    source="manager.get_full_name",
+    read_only=True
+    )
     class Meta:
         model = SocialMediaAccount
         fields = [
@@ -743,14 +755,15 @@ class SocialMediaAccountSerializer(serializers.ModelSerializer):
             "is_active",
             "created_at",
             "updated_at",
+            "client_name",
+            "manager_name",
         ]
-        read_only_fields = [
-            "id",
-            "client",
-            "manager",
-            "created_at",
-            "updated_at",
-        ]
+        
+
+        manager_name = serializers.CharField(
+            source="manager.get_full_name",
+            read_only=True
+        )
 
 
 

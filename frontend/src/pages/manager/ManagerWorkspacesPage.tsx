@@ -173,19 +173,19 @@ export default function ManagerWorkspacesPage() {
                 </p>
 
                 <div className="mt-5 border-t border-slate-100 pt-4">
-                  {workspace.is_active ? (
-                    <Link
-                      to="/manager/brand-profiles"
-                      className="inline-flex items-center gap-2 text-sm font-semibold text-violet-600 hover:text-violet-800"
-                    >
-                      Manage Workspace <span>→</span>
-                    </Link>
-                  ) : (
-                    <span className="text-sm text-slate-400">
-                      Workspace inactive
-                    </span>
-                  )}
-                </div>
+  {workspace.is_active ? (
+    <Link
+      to={`/manager/workspaces/${workspace.id}/clients`}
+      className="inline-flex items-center gap-2 text-base font-semibold text-violet-600 hover:text-violet-800"
+    >
+      View Assigned Clients <span>→</span>
+    </Link>
+  ) : (
+    <span className="text-base text-slate-400">
+      Workspace inactive
+    </span>
+  )}
+</div>
               </div>
             ))}
           </div>

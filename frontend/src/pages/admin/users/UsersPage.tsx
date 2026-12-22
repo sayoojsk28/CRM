@@ -6,6 +6,7 @@ import {
   getWorkspaces,
   updateUser,
   deactivateUser,
+  activateUser,
   type ManagedUser,
   type UserPayload,
   type Workspace,
@@ -178,6 +179,22 @@ export default function UsersPage() {
     }
   }
 
+  async function handleActivate(user: ManagedUser) {
+    setSaving(true);
+    setError("");
+
+    try {
+      await activateUser(user.id);
+      await loadData();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to activate user."
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="min-h-screen space-y-8 bg-[#f8f9fc] p-1">
 
@@ -329,25 +346,36 @@ export default function UsersPage() {
                       </span>
                     </td>
 
-                    <td className="px-6 py-5">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          onClick={() => openEditModal(user)}
-                          className="rounded-lg border border-slate-200 px-3 py-2 text-base font-semibold text-slate-600 transition hover:border-violet-300 hover:text-violet-600"
-                        >
-                          Edit
-                        </button>
+                    
+<td className="px-6 py-5">
+  <div className="flex justify-end gap-2">
+    {user.is_active ? (
+      <>
+        <button
+          onClick={() => openEditModal(user)}
+          className="rounded-lg border border-slate-200 px-3 py-2 text-base font-semibold text-slate-600 transition hover:border-violet-300 hover:text-violet-600"
+        >
+          Edit
+        </button>
 
-                        {user.is_active && (
-                          <button
-                            onClick={() => setConfirmUser(user)}
-                            className="rounded-lg border border-red-100 px-3 py-2 text-base font-semibold text-red-600 transition hover:bg-red-50"
-                          >
-                            Deactivate
-                          </button>
-                        )}
-                      </div>
-                    </td>
+        <button
+          onClick={() => setConfirmUser(user)}
+          className="rounded-lg border border-red-100 px-3 py-2 text-base font-semibold text-red-600 transition hover:bg-red-50"
+        >
+          Deactivate
+        </button>
+      </>
+    ) : (
+      <button
+        onClick={() => handleActivate(user)}
+        className="rounded-lg border border-emerald-100 px-3 py-2 text-base font-semibold text-emerald-600 transition hover:bg-emerald-50"
+      >
+        Activate
+      </button>
+    )}
+  </div>
+</td>
+
                   </tr>
                 ))}
               </tbody>

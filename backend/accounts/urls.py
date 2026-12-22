@@ -36,6 +36,9 @@ from .views import (
     ManagerAuditLogAPIView,
     PasswordChangeAPIView,
     ClientApprovedPostListAPIView,
+    AdminSocialMediaAccountListAPIView,
+    AdminPostListAPIView,
+    AdminPostActivityAPIView,
     
 )
 
@@ -95,6 +98,11 @@ urlpatterns = [
         name="social-account-detail"
     ),
     path(
+    "admin/social-accounts/",
+    AdminSocialMediaAccountListAPIView.as_view(),
+    name="admin-social-account-list"
+),
+    path(
         "clients/<int:client_id>/posts/",
         ManagerPostListCreateAPIView.as_view(),
         name="manager-post-list-create"
@@ -104,6 +112,11 @@ urlpatterns = [
         "clients/<int:client_id>/posts/<int:post_id>/",
         ManagerPostDetailAPIView.as_view(),
         name="manager-post-detail"
+    ),
+    path(
+        "admin/clients/<int:client_id>/posts/",
+        AdminPostListAPIView.as_view(),
+        name="admin-post-list"
     ),
     path(
         "clients/<int:client_id>/campaigns/",
@@ -211,6 +224,11 @@ urlpatterns = [
     "client/approved-posts/",
     ClientApprovedPostListAPIView.as_view(),
     name="client-approved-post-list"
+    ),
+    path(
+    "admin/post-activity/",
+    AdminPostActivityAPIView.as_view(),
+    name="admin-post-activity"
     ),
    
 

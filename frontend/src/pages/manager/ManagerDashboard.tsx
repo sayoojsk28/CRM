@@ -24,18 +24,9 @@ const managerOptions = [
     light: "bg-violet-50 text-violet-600",
     path: "/manager/workspaces",
   },
+  
   {
     number: "02",
-    title: "Brand Profiles",
-    description:
-      "Manage client business details, brand identity, target audience and goals.",
-    icon: UserIcon,
-    accent: "bg-blue-500",
-    light: "bg-blue-50 text-blue-600",
-    path: "/manager/brand-profiles",
-  },
-  {
-    number: "03",
     title: "Social Accounts",
     description:
       "Connect and manage client social media accounts and account information.",
@@ -45,7 +36,7 @@ const managerOptions = [
     path: "/manager/social-accounts",
   },
   {
-    number: "04",
+    number: "03",
     title: "Campaign Management",
     description:
       "Create and manage marketing campaigns for your assigned clients.",
@@ -56,7 +47,7 @@ const managerOptions = [
   },
 
   {
-    number: "05",
+    number: "04",
     title: "Content Planning",
     description:
       "Plan content ideas, prepare captions, schedule dates and organize media for client campaigns.",
@@ -67,7 +58,7 @@ const managerOptions = [
   },
  
 {
-  number: "06",
+  number: "05",
   title: "Create Post",
   description: "Create, edit and manage social media posts for your workspaces.",
   icon: TableIcon,
@@ -77,7 +68,7 @@ const managerOptions = [
 },
 
 {
-  number: "07",
+  number: "06",
   title: "View Posts",
   description: "View, edit and delete posts across your workspaces.",
   icon: TableIcon,
@@ -88,7 +79,7 @@ const managerOptions = [
 
 
   {
-    number: "08",
+    number: "07",
     title: "Content Calendar",
     description:
       "Organise upcoming posts and track the content schedule across platforms.",
@@ -98,7 +89,7 @@ const managerOptions = [
     path: "/manager/content-calendar",
   },
   {
-    number: "09",
+    number: "08",
     title: "Task Management",
     description:
       "Create tasks, assign responsibilities and monitor work progress.",
@@ -109,7 +100,7 @@ const managerOptions = [
   },
 
   {
-  number: "10",
+  number: "09",
   title: "View Approved & Declined Posts",
   description:
     "Review client-approved posts, view decline feedback and manage post revisions.",
@@ -120,7 +111,7 @@ const managerOptions = [
 },
 
   {
-    number: "11",
+    number: "10",
     title: "Publishing Management",
     description:
       "Manage scheduled posts and monitor publishing status and failures.",
@@ -130,7 +121,7 @@ const managerOptions = [
     path: "/manager/publishing",
   },
   {
-    number: "12",
+    number: "11",
     title: "Reports & Analytics",
     description:
       "Track campaign performance, social media engagement and client results.",
@@ -140,7 +131,7 @@ const managerOptions = [
     path: "/manager/reports",
   },
   {
-  number: "13",
+  number: "12",
   title: "My Audit Logs",
   description:
     "Track your activities, post updates, approvals, publishing history and system changes.",
@@ -150,7 +141,7 @@ const managerOptions = [
   path: "/manager/audit-logs",
 },
 {
-  number: "14",
+  number: "13",
   title: "Change Password",
   description:
     "Update your account password and keep your manager account secure.",

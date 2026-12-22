@@ -15,7 +15,7 @@ export default function ChangePasswordPage() {
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     setError("");
@@ -55,40 +55,40 @@ export default function ChangePasswordPage() {
   };
 
   const passwordFieldClass =
-    "h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 pr-20 text-sm text-slate-800 outline-none transition focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10";
+    "h-14 w-full rounded-xl border border-slate-200 bg-slate-50 px-5 pr-20 text-base text-slate-800 outline-none transition focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10";
 
   return (
-    <div className="mx-auto max-w-3xl space-y-7">
+    <div className="mx-auto max-w-3xl space-y-8">
       <div>
-        <p className="text-sm font-bold uppercase tracking-widest text-violet-600">
+        <p className="text-base font-bold uppercase tracking-widest text-violet-600">
           Account Security
         </p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
+        <h1 className="mt-2 text-4xl font-bold tracking-tight text-slate-900">
           Change Password
         </h1>
-        <p className="mt-2 text-sm leading-6 text-slate-500">
+        <p className="mt-2 text-base leading-7 text-slate-500">
           Update your account password using your current password.
         </p>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <div className="mb-7 flex items-center gap-4 border-b border-slate-100 pb-6">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-50 text-2xl text-violet-600">
+      <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
+        <div className="mb-8 flex items-center gap-4 border-b border-slate-100 pb-7">
+          <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-violet-50 text-3xl text-violet-600">
             🔒
           </div>
           <div>
-            <h2 className="font-bold text-slate-900">
+            <h2 className="text-xl font-bold text-slate-900">
               Password Information
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1 text-base text-slate-500">
               Enter your current and new password below.
             </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-7">
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-700">
+            <label className="mb-2 block text-base font-semibold text-slate-700">
               Current Password
             </label>
             <div className="relative">
@@ -104,7 +104,7 @@ export default function ChangePasswordPage() {
               <button
                 type="button"
                 onClick={() => setShowOldPassword(!showOldPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-violet-600"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-violet-600"
               >
                 {showOldPassword ? "HIDE" : "SHOW"}
               </button>
@@ -112,7 +112,7 @@ export default function ChangePasswordPage() {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-700">
+            <label className="mb-2 block text-base font-semibold text-slate-700">
               New Password
             </label>
             <div className="relative">
@@ -128,7 +128,7 @@ export default function ChangePasswordPage() {
               <button
                 type="button"
                 onClick={() => setShowNewPassword(!showNewPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-violet-600"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-violet-600"
               >
                 {showNewPassword ? "HIDE" : "SHOW"}
               </button>
@@ -136,7 +136,7 @@ export default function ChangePasswordPage() {
           </div>
 
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-700">
+            <label className="mb-2 block text-base font-semibold text-slate-700">
               Confirm New Password
             </label>
             <div className="relative">
@@ -154,7 +154,7 @@ export default function ChangePasswordPage() {
                 onClick={() =>
                   setShowConfirmPassword(!showConfirmPassword)
                 }
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-violet-600"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-bold text-violet-600"
               >
                 {showConfirmPassword ? "HIDE" : "SHOW"}
               </button>
@@ -162,22 +162,22 @@ export default function ChangePasswordPage() {
           </div>
 
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+            <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-base text-red-600">
               {error}
             </div>
           )}
 
           {success && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-base text-emerald-700">
               {success}
             </div>
           )}
 
-          <div className="flex justify-end border-t border-slate-100 pt-6">
+          <div className="flex justify-end border-t border-slate-100 pt-7">
             <button
               type="submit"
               disabled={loading}
-              className="rounded-xl bg-violet-600 px-7 py-3 text-sm font-bold text-white shadow-lg shadow-violet-600/20 transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-xl bg-violet-600 px-8 py-3.5 text-base font-bold text-white shadow-lg shadow-violet-600/20 transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Updating..." : "Change Password"}
             </button>

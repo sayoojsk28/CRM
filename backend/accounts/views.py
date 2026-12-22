@@ -1409,7 +1409,83 @@ class ManagerSocialMediaAccountDetailAPIView(APIView):
 
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+class AdminSocialMediaAccountListAPIView(APIView):
+    permission_classes = [IsAuthenticated]
 
+    def get(self, request):
+        is_admin = Membership.objects.filter(
+            user=request.user,
+            role__name__iexact="Admin",
+            client__isnull=True,
+            workspace_client__isnull=True
+        ).exists()
+
+        if not is_admin:
+            return Response(
+                {"detail": "You do not have permission to view this page."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        accounts = SocialMediaAccount.objects.filter(
+            client__agency__in=Membership.objects.filter(
+                user=request.user,
+                role__name__iexact="Admin"
+            ).values("agency"),
+            is_active=True
+        ).select_related(
+            "client",
+            "manager"
+        ).order_by("-created_at")
+
+        serializer = SocialMediaAccountSerializer(
+            accounts,
+            many=True
+        )
+
+        return Response(serializer.data)
+
+
+
+class AdminPostListAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, client_id):
+        admin_membership = Membership.objects.filter(
+            user=request.user,
+            role__name__iexact="Admin",
+            client__isnull=True,
+            workspace_client__isnull=True
+        ).first()
+
+        if not admin_membership:
+            return Response(
+                {"detail": "You do not have permission to view this page."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        client = get_object_or_404(
+            Client,
+            pk=client_id,
+            agency=admin_membership.agency,
+            is_active=True
+        )
+
+        posts = Post.objects.filter(
+            client=client
+        ).prefetch_related(
+            "social_accounts"
+        ).order_by("-created_at")
+
+        serializer = PostSerializer(
+            posts,
+            many=True,
+            context={
+                "request": request,
+                "client": client,
+            }
+        )
+
+        return Response(serializer.data)
 
 # -----------------------------
 # Manager Standalone Posts
@@ -1652,6 +1728,7 @@ class ManagerPostDetailAPIView(APIView):
             status=status.HTTP_204_NO_CONTENT
         )
 
+
 class PublishPostAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -1698,9 +1775,7 @@ class PublishPostAPIView(APIView):
         if post.status != "approved":
             return Response(
                 {
-                    "detail": (
-                        "Only approved posts can be published."
-                    )
+                    "detail": "Only approved posts can be published."
                 },
                 status=status.HTTP_400_BAD_REQUEST
             )
@@ -1748,8 +1823,7 @@ class PublishPostAPIView(APIView):
         # 6. Publish independently to each selected account
         for account in accounts:
 
-            # Claim this account's publication record.
-            # Successful and currently pending publications are skipped.
+            # Claim this account's publication record
             with transaction.atomic():
 
                 locked_post = Post.objects.select_for_update().get(
@@ -1777,6 +1851,7 @@ class PublishPostAPIView(APIView):
                 )
 
                 if not created:
+
                     if publication.status == "published":
                         results.append({
                             "account": account.account_name,
@@ -1791,9 +1866,7 @@ class PublishPostAPIView(APIView):
                             "account": account.account_name,
                             "platform": account.platform,
                             "status": "skipped",
-                            "detail": (
-                                "Publication is already pending."
-                            )
+                            "detail": "Publication is already pending."
                         })
                         continue
 
@@ -1804,7 +1877,7 @@ class PublishPostAPIView(APIView):
                     publication.published_at = None
                     publication.save()
 
-            # 7. Call Meta API outside the database transaction
+            # 7. Call Meta API outside database transaction
             try:
                 if account.platform == "facebook":
                     external_id = publish_facebook(
@@ -1825,17 +1898,20 @@ class PublishPostAPIView(APIView):
 
                 # 8. Save successful publication
                 with transaction.atomic():
+
                     publication.status = "published"
                     publication.external_post_id = external_id
                     publication.published_at = timezone.now()
                     publication.error_message = ""
                     publication.save()
+
                     create_audit_log(
                         request=request,
                         action="publish",
                         description=(
                             f"Post '{post.id}' was published to "
-                            f"{account.platform} account '{account.account_name}'."
+                            f"{account.platform} account "
+                            f"'{account.account_name}'."
                         ),
                         target=post,
                         agency=client.agency,
@@ -1848,7 +1924,7 @@ class PublishPostAPIView(APIView):
                             "account_name": account.account_name,
                             "external_post_id": external_id,
                         },
-                )
+                    )
 
                 results.append({
                     "account": account.account_name,
@@ -1858,8 +1934,10 @@ class PublishPostAPIView(APIView):
                 })
 
             except Exception as exc:
+
                 # 9. Save failure independently
                 with transaction.atomic():
+
                     publication.status = "failed"
                     publication.error_message = str(exc)[:5000]
                     publication.save()
@@ -1871,6 +1949,19 @@ class PublishPostAPIView(APIView):
                     "detail": str(exc),
                 })
 
+        # 10. Update overall post status
+        publication_statuses = list(
+            post.publications.values_list("status", flat=True)
+        )
+
+        if publication_statuses and all(
+            item == "published"
+            for item in publication_statuses
+        ):
+            post.status = "published"
+            post.save(update_fields=["status"])
+
+        # 11. Calculate publication results
         published_count = sum(
             1 for item in results
             if item["status"] == "published"
@@ -1886,16 +1977,19 @@ class PublishPostAPIView(APIView):
             if item["status"] == "skipped"
         )
 
+        # 12. Return response
         return Response(
             {
                 "detail": "Publishing process completed.",
                 "published": published_count,
                 "failed": failed_count,
                 "skipped": skipped_count,
+                "post_status": post.status,
                 "results": results,
             },
             status=status.HTTP_200_OK
         )
+
 
 # -----------------------------
 # Campaign List and Create
@@ -3035,6 +3129,42 @@ class AuditLogAPIView(generics.ListAPIView):
 
         return AuditLog.objects.filter(
             agency_id__in=agency_ids
+        ).select_related(
+            "actor",
+            "client",
+            "agency"
+        ).order_by("-created_at")
+
+
+class AdminPostActivityAPIView(generics.ListAPIView):
+    serializer_class = AuditLogSerializer
+    permission_classes = [IsAgencyAdmin]
+    pagination_class = AuditLogPagination
+
+    def get_queryset(self):
+        admin_memberships = Membership.objects.filter(
+            user=self.request.user,
+            role__name__iexact="Admin",
+            client__isnull=True,
+            workspace_client__isnull=True,
+        )
+
+        agency_ids = admin_memberships.values_list(
+            "agency_id",
+            flat=True
+        )
+
+        return AuditLog.objects.filter(
+            agency_id__in=agency_ids,
+            target_type="Post",
+            action__in=[
+                "create",
+                "update",
+                "delete",
+                "approve",
+                "decline",
+                "publish",
+            ]
         ).select_related(
             "actor",
             "client",

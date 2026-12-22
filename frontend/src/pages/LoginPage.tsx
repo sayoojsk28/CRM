@@ -21,7 +21,6 @@ export default function LoginPage() {
 
     try {
       const data = await loginUser(username, password);
-
       const role = data.user.role.toLowerCase();
 
       if (!["admin", "manager", "client"].includes(role)) {
@@ -45,33 +44,35 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#f6f5ff]">
+    <div className="flex min-h-screen flex-col bg-[#F3F6FA]">
       <CommonNavbar />
 
-      <main className="relative flex flex-1 items-center justify-center px-5 py-12">
-        <div className="pointer-events-none absolute -left-40 -top-40 h-[450px] w-[450px] rounded-full bg-violet-200/40 blur-[100px]" />
-        <div className="pointer-events-none absolute -bottom-40 -right-40 h-[450px] w-[450px] rounded-full bg-blue-200/40 blur-[100px]" />
+      <main className="flex flex-1 items-center justify-center px-5 py-12">
+        <div className="w-full max-w-[480px] rounded-2xl border border-slate-200/80 bg-white px-8 py-10 shadow-[0_12px_40px_rgba(15,23,42,0.06)] sm:px-11 sm:py-12">
 
-        <div className="relative z-10 w-full max-w-[520px] rounded-[28px] border border-white/80 bg-white p-8 shadow-[0_25px_80px_rgba(79,70,229,0.10)] sm:p-12">
-          <div className="mb-10 text-center">
-            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-50 text-2xl text-violet-600">
-              ✳
-            </div>
+          {/* Header */}
+          <div className="mb-9 text-center">
+            <img
+              src="/camerin-symbol.png"
+              alt="Camerin"
+              className="mx-auto mb-5 h-16 w-16 object-contain"
+            />
 
-            <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-[42px]">
+            <h1 className="text-4xl font-bold tracking-tight text-slate-800">
               Welcome back
             </h1>
 
-            <p className="mt-4 text-base leading-7 text-slate-500">
+            <p className="mt-3 text-base leading-7 text-slate-500">
               Sign in to access your Camerin workspace.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-7">
+          {/* Login Form */}
+          <form onSubmit={handleSubmit} className="space-y-6">
             <div>
               <label
                 htmlFor="username"
-                className="mb-3 block text-base font-semibold text-slate-800"
+                className="mb-2 block text-base font-semibold text-slate-700"
               >
                 Username
               </label>
@@ -84,14 +85,14 @@ export default function LoginPage() {
                 placeholder="Enter your username"
                 required
                 autoComplete="username"
-                className="h-[60px] w-full rounded-xl border border-slate-200 bg-slate-50 px-5 text-base text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10"
+                className="h-14 w-full rounded-lg border border-slate-200 bg-white px-5 text-base text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
               />
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="mb-3 block text-base font-semibold text-slate-800"
+                className="mb-2 block text-base font-semibold text-slate-700"
               >
                 Password
               </label>
@@ -105,13 +106,13 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                   required
                   autoComplete="current-password"
-                  className="h-[60px] w-full rounded-xl border border-slate-200 bg-slate-50 px-5 pr-20 text-base text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-violet-500 focus:bg-white focus:ring-4 focus:ring-violet-500/10"
+                  className="h-14 w-full rounded-lg border border-slate-200 bg-white px-5 pr-20 text-base text-slate-800 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                 />
 
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-5 top-1/2 -translate-y-1/2 text-sm font-bold text-violet-600 hover:text-violet-800"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-500 transition hover:text-blue-600"
                 >
                   {showPassword ? "HIDE" : "SHOW"}
                 </button>
@@ -119,7 +120,7 @@ export default function LoginPage() {
             </div>
 
             {error && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-5 py-4 text-base text-red-600">
                 {error}
               </div>
             )}
@@ -127,22 +128,23 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="flex h-[60px] w-full items-center justify-center gap-3 rounded-xl bg-violet-600 text-base font-bold text-white shadow-lg shadow-violet-600/20 transition duration-200 hover:-translate-y-0.5 hover:bg-violet-700 hover:shadow-xl active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-lg bg-[#315D85] text-base font-semibold text-white shadow-sm transition hover:bg-[#264B6D] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? "Signing in..." : "Sign In"}
               {!loading && <span className="text-xl">→</span>}
             </button>
           </form>
 
-          <div className="mt-10 border-t border-slate-100 pt-7 text-center">
+          {/* Footer */}
+          <div className="mt-9 border-t border-slate-100 pt-7 text-center">
             <Link
               to="/"
-              className="text-base font-medium text-slate-500 transition hover:text-violet-600"
+              className="text-base font-medium text-slate-500 transition hover:text-[#315D85]"
             >
               ← Back to Home
             </Link>
 
-            <p className="mt-8 text-sm text-slate-400">
+            <p className="mt-6 text-sm text-slate-400">
               © {new Date().getFullYear()} Camerin Innovate. All rights reserved.
             </p>
           </div>

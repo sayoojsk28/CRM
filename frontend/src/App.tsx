@@ -54,6 +54,10 @@ import ApprovedPosts from "@/pages/client/ApprovedPosts";
 import ClientContentCalendar from "@/pages/client/ClientContentCalendar";
 import ClientCampaigns from "@/pages/client/ClientCampaigns";
 import ClientCampaignPosts from "@/pages/client/ClientCampaignPosts";
+import AdminSocialAccounts from "@/pages/admin/AdminSocialAccounts";
+import ReportsAnalytics from "@/pages/admin/ReportsAnalytics";
+import AdminPostActivity from "@/pages/admin/AdminPostActivity";
+import ViewClientDetails from "./pages/manager/ViewClientDetails";
 
 export default function App() {
   return (
@@ -91,6 +95,18 @@ export default function App() {
 <Route
   path="/admin/change-password"
   element={<ChangePasswordPage />}
+/>
+<Route
+  path="/admin/social-accounts"
+  element={<AdminSocialAccounts />}
+/>
+<Route
+  path="/admin/reports"
+  element={<ReportsAnalytics />}
+/>
+<Route
+  path="/admin/post-activity"
+  element={<AdminPostActivity />}
 />
 
           {/* Existing template pages */}
@@ -170,6 +186,10 @@ export default function App() {
 <Route
   path="/manager/change-password"
   element={<ManagerChangePassword />}
+/>
+<Route
+  path="/manager/workspaces/:workspaceId/clients"
+  element={<ViewClientDetails />}
 />
 
         </Route>

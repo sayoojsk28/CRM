@@ -37,19 +37,23 @@ export default function HomePage() {
     <div className="min-h-screen overflow-hidden bg-white text-gray-900">
 
       {/* Navbar */}
-      <header className="fixed left-0 top-0 z-50 w-full border-b border-white/10 bg-slate-950/90 shadow-lg shadow-black/5 backdrop-blur-xl">
+      <header className="fixed left-0 top-0 z-50 w-full border-b border-slate-300/80 bg-[#E8EEF5]/95 shadow-md shadow-slate-900/5 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
 
-          <Link to="/" className="text-2xl font-extrabold tracking-tight text-white">
-            CAMERIN<span className="text-blue-400">.</span>
-          </Link>
+          <Link to="/" className="flex items-center">
+  <img
+    src="/camerin-logo.png"
+    alt="Camerin Innovate"
+    className="h-8 w-auto object-contain"
+  />
+</Link>
 
           <nav className="hidden items-center gap-9 md:flex">
             {["Home", "About", "Features", "Contact"].map((item) => (
               <a
                 key={item}
                 href={`#${item.toLowerCase()}`}
-                className="text-base font-medium text-gray-300 transition hover:text-blue-400"
+                className="text-base font-medium text-slate-700 transition hover:text-blue-600"
               >
                 {item}
               </a>
@@ -81,7 +85,7 @@ export default function HomePage() {
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/80 px-4 py-2 shadow-sm">
               <span className="h-2 w-2 rounded-full bg-violet-500" />
               <span className="text-sm font-bold tracking-[0.18em] text-violet-700">
-                CAMERIN INNOVATE
+                CAMERIN CRM PLATFORM
               </span>
             </div>
 
@@ -142,13 +146,12 @@ export default function HomePage() {
               <div className="absolute h-[220px] w-[220px] rounded-full border border-blue-200/70 sm:h-[270px] sm:w-[270px]" />
 
               {/* Center shape */}
-              <div className="relative flex h-36 w-36 rotate-[-8deg] items-center justify-center rounded-[2.5rem] bg-gradient-to-br from-violet-600 via-purple-500 to-blue-500 shadow-2xl shadow-violet-500/30 sm:h-44 sm:w-44">
-                <div className="rotate-[8deg] text-center text-white">
-                  <span className="text-6xl sm:text-7xl">✳</span>
-                  <p className="mt-1 text-[10px] font-bold tracking-[0.3em]">
-                    CAMERIN
-                  </p>
-                </div>
+              <div className="relative flex h-36 w-36 rotate-[-8deg] items-center justify-center rounded-[2.5rem] border border-slate-300 bg-[#E8E6D9] shadow-2xl shadow-slate-400/30 sm:h-44 sm:w-44">
+                <img
+  src="/camerin-symbol.png"
+  alt="Camerin Logo"
+  className="h-28 w-28 object-contain sm:h-24 sm:w-24"
+/>
               </div>
 
               {/* Floating elements */}

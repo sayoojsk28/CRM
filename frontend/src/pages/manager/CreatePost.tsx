@@ -55,7 +55,7 @@ export default function CreatePost() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [status, setStatus] = useState<
-    "draft" | "pending_approval" |"approved" | "declined"
+    "draft" | "pending_approval" | "approved" | "declined" 
   >("draft");
 
   // Load manager workspaces
@@ -136,6 +136,7 @@ export default function CreatePost() {
       setSelectedWorkspaceClient(String(existingClient.id));
     }
   }, [isEditMode, existingPost, workspaceClients]);
+
   // Load social accounts whenever workspace changes
   useEffect(() => {
     async function loadAccounts() {
@@ -183,7 +184,14 @@ export default function CreatePost() {
         setPlatforms(post.platforms);
         setSelectedAccounts(post.social_accounts);
         setSelectedWorkspaceClient(String(post.workspace_client));
-        setStatus(post.status);
+        if (
+            post.status === "draft" ||
+            post.status === "pending_approval" ||
+            post.status === "approved" ||
+            post.status === "declined"
+        ) {
+            setStatus(post.status);
+          }
       } catch (err) {
         setError(
           err instanceof Error ? err.message : "Unable to load post."
@@ -323,16 +331,16 @@ export default function CreatePost() {
   }
 
   if (loading) {
-    return <div className="p-6">Loading...</div>;
+    return <div className="p-6 text-lg">Loading...</div>;
   }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white">
+        <h1 className="text-3xl font-semibold text-gray-800 dark:text-white">
           {isEditMode ? "Edit Post" : "Create Post"}
         </h1>
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mt-2 text-base text-gray-500">
           {isCampaignPost
             ? "Create and manage posts for this campaign."
             : "Create and manage social media content for your workspace."}
@@ -340,13 +348,13 @@ export default function CreatePost() {
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-base text-red-700">
           {error}
         </div>
       )}
 
       {success && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+        <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-base text-green-700">
           {success}
         </div>
       )}
@@ -357,7 +365,7 @@ export default function CreatePost() {
       >
         {/* Workspace */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-2 block text-base font-medium text-gray-700 dark:text-gray-300">
             Workspace
           </label>
 
@@ -368,7 +376,7 @@ export default function CreatePost() {
               setSelectedAccounts([]);
             }}
             disabled={isEditMode || isCampaignPost}
-            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-base dark:border-gray-700"
           >
             <option value="">Select workspace</option>
             {workspaces.map((workspace: ClientWorkspace) => (
@@ -381,7 +389,7 @@ export default function CreatePost() {
 
         {/* Workspace Client */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-2 block text-base font-medium text-gray-700 dark:text-gray-300">
             Workspace Client
           </label>
 
@@ -395,7 +403,7 @@ export default function CreatePost() {
               loadingWorkspaceClients ||
               workspaceClients.length === 0
             }
-            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-base dark:border-gray-700"
           >
             <option value="">
               {loadingWorkspaceClients
@@ -420,25 +428,27 @@ export default function CreatePost() {
 
         {/* Platforms */}
         <div>
-          <label className="mb-3 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-3 block text-base font-medium text-gray-700 dark:text-gray-300">
             Platforms
           </label>
 
           <div className="flex flex-wrap gap-6">
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-base">
               <input
                 type="checkbox"
                 checked={platforms.includes("instagram")}
                 onChange={() => handlePlatformChange("instagram")}
+                className="h-5 w-5"
               />
               Instagram
             </label>
 
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2 text-base">
               <input
                 type="checkbox"
                 checked={platforms.includes("facebook")}
                 onChange={() => handlePlatformChange("facebook")}
+                className="h-5 w-5"
               />
               Facebook
             </label>
@@ -447,25 +457,26 @@ export default function CreatePost() {
 
         {/* Social Accounts */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-2 block text-base font-medium text-gray-700 dark:text-gray-300">
             Social Media Accounts
           </label>
 
           {availableAccounts.length === 0 ? (
-            <p className="text-sm text-gray-500">
+            <p className="text-base text-gray-500">
               No active accounts available for the selected platforms.
             </p>
           ) : (
-            <div className="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
+            <div className="space-y-3 rounded-lg border border-gray-200 p-4 dark:border-gray-700">
               {availableAccounts.map((account) => (
                 <label
                   key={account.id}
-                  className="flex items-center gap-3 text-sm"
+                  className="flex items-center gap-3 text-base"
                 >
                   <input
                     type="checkbox"
                     checked={selectedAccounts.includes(account.id)}
                     onChange={() => handleAccountChange(account.id)}
+                    className="h-5 w-5"
                   />
                   <span>
                     {account.account_name} ({account.platform})
@@ -478,7 +489,7 @@ export default function CreatePost() {
 
         {/* Caption */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-2 block text-base font-medium text-gray-700 dark:text-gray-300">
             Caption / Content
           </label>
 
@@ -487,13 +498,13 @@ export default function CreatePost() {
             value={content}
             onChange={(event) => setContent(event.target.value)}
             placeholder="Write your post caption..."
-            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-base dark:border-gray-700"
           />
         </div>
 
         {/* Hashtags */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-2 block text-base font-medium text-gray-700 dark:text-gray-300">
             Hashtags
           </label>
 
@@ -502,63 +513,130 @@ export default function CreatePost() {
             value={hashtags}
             onChange={(event) => setHashtags(event.target.value)}
             placeholder="#BrandName #NewCollection"
-            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-base dark:border-gray-700"
           />
         </div>
 
         {/* Media Upload */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <label className="mb-3 block text-base font-medium text-gray-700 dark:text-gray-300">
             Upload Image / Video
           </label>
 
-          <input
-            type="file"
-            accept=".jpg,.jpeg,.png,.webp,.mp4,.mov"
-            onChange={(event) =>
-              setMedia(event.target.files?.[0] ?? null)
-            }
-            className="block w-full text-sm text-gray-600"
-          />
+          <div className="rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 p-5 dark:border-gray-700 dark:bg-white/[0.02]">
+            <div className="flex flex-col items-center justify-center gap-3 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-50 text-brand-500 dark:bg-brand-500/10">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="28"
+                  height="28"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M12 16V4" />
+                  <path d="m7 9 5-5 5 5" />
+                  <path d="M20 16.5v2A1.5 1.5 0 0 1 18.5 20h-13A1.5 1.5 0 0 1 4 18.5v-2" />
+                </svg>
+              </div>
 
-          {media && (
-            <p className="mt-2 text-sm text-gray-500">
-              Selected file: {media.name}
-            </p>
-          )}
+              <div>
+                <p className="text-base font-semibold text-gray-800 dark:text-white">
+                  Choose an image or video
+                </p>
+                <p className="mt-1 text-sm text-gray-500">
+                  JPG, JPEG, PNG, WEBP, MP4 or MOV
+                </p>
+              </div>
 
-          {!media && existingPost?.media && (
-            <p className="mt-2 text-sm text-gray-500">
-              Existing media will be retained unless you upload a new file.
-            </p>
-          )}
+              <label className="cursor-pointer rounded-lg bg-brand-500 px-6 py-3 text-base font-semibold text-white transition hover:bg-brand-600">
+                Choose Media
+                <input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.mp4,.mov"
+                  onChange={(event) =>
+                    setMedia(event.target.files?.[0] ?? null)
+                  }
+                  className="hidden"
+                />
+              </label>
+
+              {media && (
+                <div className="mt-2 flex w-full max-w-md items-center gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-left dark:border-green-900 dark:bg-green-500/10">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-green-100 text-green-700">
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      width="22"
+                      height="22"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <path d="M14 2v6h6" />
+                      <path d="m9 15 2 2 4-4" />
+                    </svg>
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-green-800 dark:text-green-400">
+                      Media selected
+                    </p>
+                    <p className="truncate text-sm text-green-700 dark:text-green-300">
+                      {media.name}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setMedia(null)}
+                    className="shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-100"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+
+              {!media && existingPost?.media && (
+                <p className="mt-2 text-sm text-gray-500">
+                  Existing media will be retained unless you upload a new file.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Status */}
-        {/* Status */}
         <div>
-          <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-          Status
+          <label className="mb-2 block text-base font-medium text-gray-700 dark:text-gray-300">
+            Status
           </label>
 
           <select
             value={status}
             onChange={(event) =>
-              setStatus(
-                event.target.value as
-                  | "draft"
-                  | "pending_approval"
-                  | "approved"
-                )
-              }
-              disabled={!isEditMode}
-              className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm dark:border-gray-700"
-        >
-              <option value="draft">Draft</option>
-              <option value="pending_approval">Pending Approval</option>
-              <option value="approved">Approved</option>
-            </select>
-          </div>
+  setStatus(
+    event.target.value as
+      | "draft"
+      | "pending_approval"
+      | "approved"
+      | "declined"
+  )
+}
+            disabled={!isEditMode}
+            className="w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-base dark:border-gray-700"
+          >
+            <option value="draft">Draft</option>
+            <option value="pending_approval">Pending Approval</option>
+            <option value="approved">Approved</option>
+          </select>
+        </div>
 
         {/* Actions */}
         <div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-5 dark:border-gray-700">
@@ -573,7 +651,7 @@ export default function CreatePost() {
                 navigate("/manager/posts");
               }
             }}
-            className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+            className="rounded-lg border border-gray-300 px-6 py-3 text-base font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
           >
             Cancel
           </button>
@@ -581,7 +659,7 @@ export default function CreatePost() {
           <button
             type="submit"
             disabled={submitting || loadingWorkspaceClients}
-            className="rounded-lg bg-brand-500 px-5 py-2.5 text-sm font-medium text-white hover:bg-brand-600 disabled:opacity-50"
+            className="rounded-lg bg-brand-500 px-6 py-3 text-base font-medium text-white hover:bg-brand-600 disabled:opacity-50"
           >
             {submitting
               ? "Saving..."

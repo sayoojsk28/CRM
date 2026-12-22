@@ -73,60 +73,60 @@ export default function AuditLogsPage() {
   }
 
   if (loading) {
-    return <div className="p-6">Loading audit logs...</div>;
+    return <div className="p-6 text-base">Loading audit logs...</div>;
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-gray-800 dark:text-white">
+        <h1 className="text-3xl font-semibold text-gray-800 dark:text-white">
           Audit Logs
         </h1>
 
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mt-2 text-base text-gray-500">
           Track user activities, approvals, login history and system changes.
         </p>
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-base text-red-700">
           {error}
         </div>
       )}
 
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-        <table className="w-full min-w-[1100px] text-left text-sm">
+        <table className="w-full min-w-[1100px] text-left text-base">
           <thead className="border-b border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-white/[0.02]">
             <tr>
-              <th className="px-5 py-4 font-medium text-gray-600 dark:text-gray-300">
+              <th className="px-5 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
                 Date & Time
               </th>
 
-              <th className="px-5 py-4 font-medium text-gray-600 dark:text-gray-300">
+              <th className="px-5 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
                 User
               </th>
 
-              <th className="px-5 py-4 font-medium text-gray-600 dark:text-gray-300">
+              <th className="px-5 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
                 Role
               </th>
 
-              <th className="px-5 py-4 font-medium text-gray-600 dark:text-gray-300">
+              <th className="px-5 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
                 Workspace
               </th>
 
-              <th className="px-5 py-4 font-medium text-gray-600 dark:text-gray-300">
+              <th className="px-5 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
                 Action
               </th>
 
-              <th className="px-5 py-4 font-medium text-gray-600 dark:text-gray-300">
+              <th className="px-5 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
                 Target
               </th>
 
-              <th className="px-5 py-4 font-medium text-gray-600 dark:text-gray-300">
+              <th className="px-5 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
                 Description
               </th>
 
-              <th className="px-5 py-4 font-medium text-gray-600 dark:text-gray-300">
+              <th className="px-5 py-4 text-sm font-semibold text-gray-600 dark:text-gray-300">
                 IP Address
               </th>
             </tr>
@@ -137,7 +137,7 @@ export default function AuditLogsPage() {
               <tr>
                 <td
                   colSpan={8}
-                  className="px-5 py-10 text-center text-gray-500"
+                  className="px-5 py-10 text-center text-base text-gray-500"
                 >
                   No audit logs found.
                 </td>
@@ -145,25 +145,25 @@ export default function AuditLogsPage() {
             ) : (
               logs.map((log) => (
                 <tr key={log.id}>
-                  <td className="px-5 py-4 text-gray-600 dark:text-gray-400">
+                  <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">
                     {formatDate(log.created_at)}
                   </td>
 
-                  <td className="px-5 py-4 font-medium text-gray-800 dark:text-white">
+                  <td className="px-5 py-4 text-sm font-medium text-gray-800 dark:text-white">
                     {log.actor_name || "System"}
                   </td>
 
-                  <td className="px-5 py-4 text-gray-600 dark:text-gray-400">
+                  <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">
                     {log.actor_role || "-"}
                   </td>
 
-                  <td className="px-5 py-4 text-gray-600 dark:text-gray-400">
+                  <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">
                     {log.client_name || "-"}
                   </td>
 
                   <td className="px-5 py-4">
                     <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${getActionStyle(
+                      className={`rounded-full px-3 py-1.5 text-sm font-medium capitalize ${getActionStyle(
                         log.action
                       )}`}
                     >
@@ -171,22 +171,22 @@ export default function AuditLogsPage() {
                     </span>
                   </td>
 
-                  <td className="px-5 py-4 text-gray-600 dark:text-gray-400">
+                  <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">
                     <span className="capitalize">
                       {log.target_type || "-"}
                     </span>
                     {log.target_id && (
-                      <span className="ml-1 text-xs text-gray-400">
+                      <span className="ml-1 text-sm text-gray-400">
                         #{log.target_id}
                       </span>
                     )}
                   </td>
 
-                  <td className="max-w-xs px-5 py-4 text-gray-600 dark:text-gray-400">
+                  <td className="max-w-xs px-5 py-4 text-sm text-gray-600 dark:text-gray-400">
                     {log.description}
                   </td>
 
-                  <td className="px-5 py-4 text-gray-600 dark:text-gray-400">
+                  <td className="px-5 py-4 text-sm text-gray-600 dark:text-gray-400">
                     {log.ip_address || "-"}
                   </td>
                 </tr>
@@ -198,7 +198,7 @@ export default function AuditLogsPage() {
 
       {/* Pagination */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-gray-500">
+        <p className="text-base text-gray-500">
           Showing{" "}
           {count === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}
           {" - "}
@@ -212,12 +212,12 @@ export default function AuditLogsPage() {
             type="button"
             onClick={() => setPage((current) => current - 1)}
             disabled={!hasPrevious}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300"
+            className="rounded-lg border border-gray-300 px-5 py-2.5 text-base font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300"
           >
             Previous
           </button>
 
-          <span className="text-sm text-gray-600 dark:text-gray-400">
+          <span className="text-base text-gray-600 dark:text-gray-400">
             Page {page} of {Math.max(totalPages, 1)}
           </span>
 
@@ -225,7 +225,7 @@ export default function AuditLogsPage() {
             type="button"
             onClick={() => setPage((current) => current + 1)}
             disabled={!hasNext}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300"
+            className="rounded-lg border border-gray-300 px-5 py-2.5 text-base font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300"
           >
             Next
           </button>

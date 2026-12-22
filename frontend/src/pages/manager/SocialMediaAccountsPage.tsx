@@ -13,7 +13,7 @@ import {
 } from "../../services/userService";
 
 const inputClass =
-  "w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-sm text-gray-800 outline-none focus:border-brand-500 dark:border-gray-700 dark:text-white";
+  "w-full rounded-lg border border-gray-300 bg-transparent px-4 py-3 text-base text-gray-800 outline-none focus:border-brand-500 dark:border-gray-700 dark:text-white";
 
 export default function SocialMediaAccountsPage() {
   const [workspaces, setWorkspaces] = useState<ClientWorkspace[]>([]);
@@ -260,7 +260,7 @@ export default function SocialMediaAccountsPage() {
   }
 
   if (loading && workspaces.length === 0) {
-    return <div className="p-6">Loading workspaces...</div>;
+    return <div className="p-6 text-lg">Loading workspaces...</div>;
   }
 
   return (
@@ -268,10 +268,10 @@ export default function SocialMediaAccountsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-semibold text-gray-800 dark:text-white">
+          <h2 className="text-3xl font-semibold text-gray-800 dark:text-white">
             Social Media Accounts
           </h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-2 text-base text-gray-500">
             Connect and manage Instagram and Facebook accounts for your client workspaces.
           </p>
         </div>
@@ -281,7 +281,7 @@ export default function SocialMediaAccountsPage() {
             type="button"
             onClick={handleMetaConnect}
             disabled={metaLoading}
-            className="rounded-lg bg-blue-600 px-5 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-lg bg-blue-600 px-6 py-3 text-base font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {metaLoading ? "Connecting..." : "Connect with Facebook"}
           </button>
@@ -290,13 +290,13 @@ export default function SocialMediaAccountsPage() {
 
       {/* Workspace Selection */}
       {workspaces.length === 0 ? (
-        <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
+        <div className="rounded-xl border border-gray-200 bg-white p-6 text-lg dark:border-gray-800 dark:bg-white/[0.03]">
           No active client workspaces assigned to you.
         </div>
       ) : (
         <>
-          <div className="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-white/[0.03]">
-            <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          <div className="rounded-xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
+            <label className="mb-3 block text-base font-semibold text-gray-700 dark:text-gray-300">
               Select Client Workspace
             </label>
 
@@ -320,13 +320,13 @@ export default function SocialMediaAccountsPage() {
 
           {/* Messages */}
           {error && (
-            <div className="rounded-lg bg-red-50 p-4 text-sm text-red-600">
+            <div className="rounded-lg bg-red-50 p-4 text-base text-red-600">
               {error}
             </div>
           )}
 
           {success && (
-            <div className="rounded-lg bg-green-50 p-4 text-sm text-green-700">
+            <div className="rounded-lg bg-green-50 p-4 text-base text-green-700">
               {success}
             </div>
           )}
@@ -335,10 +335,10 @@ export default function SocialMediaAccountsPage() {
           {showPageSelection && (
             <div className="space-y-5 rounded-xl border border-blue-200 bg-white p-6 dark:border-blue-900 dark:bg-white/[0.03]">
               <div>
-                <h3 className="text-lg font-semibold text-gray-800 dark:text-white">
+                <h3 className="text-xl font-semibold text-gray-800 dark:text-white">
                   Select Facebook Page
                 </h3>
-                <p className="mt-1 text-sm text-gray-500">
+                <p className="mt-2 text-base text-gray-500">
                   Choose the Page you want to connect to this workspace.
                   Its linked Instagram account will also be connected.
                 </p>
@@ -347,7 +347,7 @@ export default function SocialMediaAccountsPage() {
               {metaPages.length > 0 ? (
                 <>
                   <div>
-                    <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <label className="mb-3 block text-base font-semibold text-gray-700 dark:text-gray-300">
                       Available Facebook Pages
                     </label>
 
@@ -370,7 +370,7 @@ export default function SocialMediaAccountsPage() {
                   {metaPages.find(
                     (page) => page.id === selectedPageId
                   )?.instagram_account && (
-                    <p className="text-sm text-green-600">
+                    <p className="text-base text-green-600">
                       A linked Instagram account was detected. It will also
                       be connected automatically.
                     </p>
@@ -381,7 +381,7 @@ export default function SocialMediaAccountsPage() {
                       type="button"
                       onClick={handleMetaPageSelection}
                       disabled={!selectedPageId || metaSaving}
-                      className="rounded-lg bg-blue-600 px-6 py-3 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                      className="rounded-lg bg-blue-600 px-6 py-3 text-base font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                     >
                       {metaSaving ? "Connecting Accounts..." : "Connect Selected Page"}
                     </button>
@@ -394,14 +394,14 @@ export default function SocialMediaAccountsPage() {
                         setSelectedPageId("");
                       }}
                       disabled={metaSaving}
-                      className="rounded-lg border border-gray-300 px-5 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
+                      className="rounded-lg border border-gray-300 px-5 py-3 text-base font-semibold text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300"
                     >
                       Cancel
                     </button>
                   </div>
                 </>
               ) : (
-                <p className="text-sm text-gray-500">
+                <p className="text-base text-gray-500">
                   No Facebook Pages available.
                 </p>
               )}
@@ -409,7 +409,7 @@ export default function SocialMediaAccountsPage() {
           )}
 
           {metaLoading && (
-            <p className="text-sm text-gray-500">
+            <p className="text-base text-gray-500">
               Loading Facebook Pages...
             </p>
           )}
@@ -417,25 +417,25 @@ export default function SocialMediaAccountsPage() {
           {/* Connected Accounts */}
           <div>
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-lg font-semibold text-gray-800 dark:text-white">
+              <h3 className="text-xl font-semibold text-gray-800 dark:text-white">
                 Connected Accounts
               </h3>
 
-              <span className="rounded-lg bg-gray-100 px-3 py-1 text-sm font-medium text-gray-600 dark:bg-white/[0.05] dark:text-gray-300">
+              <span className="rounded-lg bg-gray-100 px-3 py-2 text-base font-semibold text-gray-600 dark:bg-white/[0.05] dark:text-gray-300">
                 {accounts.length} Accounts
               </span>
             </div>
 
             {loading ? (
-              <p className="p-4 text-sm text-gray-500">
+              <p className="p-4 text-base text-gray-500">
                 Loading social media accounts...
               </p>
             ) : accounts.length === 0 ? (
               <div className="rounded-xl border border-dashed border-gray-300 bg-white p-10 text-center dark:border-gray-700 dark:bg-white/[0.03]">
-                <p className="font-medium text-gray-700 dark:text-gray-300">
+                <p className="text-lg font-semibold text-gray-700 dark:text-gray-300">
                   No social media accounts connected yet.
                 </p>
-                <p className="mt-2 text-sm text-gray-500">
+                <p className="mt-2 text-base text-gray-500">
                   Use Connect with Facebook to connect your Facebook Page and its linked Instagram account.
                 </p>
               </div>
@@ -444,12 +444,12 @@ export default function SocialMediaAccountsPage() {
                 {accounts.map((account) => (
                   <div
                     key={account.id}
-                    className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-800 dark:bg-white/[0.03]"
+                    className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-white/[0.03]"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <div
-                          className={`flex h-12 w-12 items-center justify-center rounded-xl text-lg font-bold ${
+                          className={`flex h-14 w-14 items-center justify-center rounded-xl text-xl font-bold ${
                             account.platform === "instagram"
                               ? "bg-pink-50 text-pink-600"
                               : "bg-blue-50 text-blue-600"
@@ -459,17 +459,17 @@ export default function SocialMediaAccountsPage() {
                         </div>
 
                         <div>
-                          <h4 className="font-semibold text-gray-800 dark:text-white">
+                          <h4 className="text-lg font-semibold text-gray-800 dark:text-white">
                             {account.account_name}
                           </h4>
-                          <p className="text-sm capitalize text-gray-500">
+                          <p className="text-base capitalize text-gray-500">
                             {account.platform}
                           </p>
                         </div>
                       </div>
 
                       <span
-                        className={`rounded-full px-3 py-1 text-xs font-medium ${
+                        className={`rounded-full px-3 py-1.5 text-sm font-semibold ${
                           account.is_active
                             ? "bg-green-50 text-green-700"
                             : "bg-gray-100 text-gray-500"
@@ -479,9 +479,9 @@ export default function SocialMediaAccountsPage() {
                       </span>
                     </div>
 
-                    <div className="mt-5 space-y-2 text-sm">
+                    <div className="mt-5 space-y-3 text-base">
                       <p className="text-gray-600 dark:text-gray-300">
-                        <span className="font-medium">Username:</span>{" "}
+                        <span className="font-semibold">Username:</span>{" "}
                         @{account.username}
                       </p>
 
@@ -490,7 +490,7 @@ export default function SocialMediaAccountsPage() {
                           href={account.profile_url}
                           target="_blank"
                           rel="noreferrer"
-                          className="block truncate text-brand-500 hover:underline"
+                          className="block truncate text-base font-medium text-brand-500 hover:underline"
                         >
                           View Profile
                         </a>
@@ -498,7 +498,7 @@ export default function SocialMediaAccountsPage() {
 
                       {account.account_id && (
                         <p className="break-all text-gray-500">
-                          <span className="font-medium">Account ID:</span>{" "}
+                          <span className="font-semibold">Account ID:</span>{" "}
                           {account.account_id}
                         </p>
                       )}
@@ -509,7 +509,7 @@ export default function SocialMediaAccountsPage() {
                         type="button"
                         onClick={() => handleDelete(account.id)}
                         disabled={deletingId === account.id}
-                        className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                        className="w-full rounded-lg border border-red-200 px-3 py-3 text-base font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
                       >
                         {deletingId === account.id ? "Disconnecting..." : "Disconnect Account"}
                       </button>

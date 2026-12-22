@@ -135,6 +135,19 @@ export async function deactivateUser(
   return handleResponse<{ detail: string }>(response);
 }
 
+
+export async function activateUser(
+  id: number
+): Promise<ManagedUser> {
+  const response = await fetch(`${API_URL}/users/${id}/`, {
+    method: "PATCH",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ is_active: true }),
+  });
+
+  return handleResponse<ManagedUser>(response);
+}
+
 // Get all client workspaces
 export async function getClientWorkspaces(): Promise<ClientWorkspace[]> {
   const response = await fetch(`${API_URL}/clients/`, {
@@ -311,6 +324,8 @@ export interface SocialMediaAccount {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  client_name: string;
+  manager_name: string;
 }
 
 export interface SocialMediaAccountPayload {
@@ -389,7 +404,17 @@ export async function deleteSocialMediaAccount(
   }
 }
 
+// Get all active social media accounts for Admin
+export async function getAdminSocialMediaAccounts(): Promise<SocialMediaAccount[]> {
+  const response = await fetch(
+    `${API_URL}/admin/social-accounts/`,
+    {
+      headers: getAuthHeaders(),
+    }
+  );
 
+  return handleResponse<SocialMediaAccount[]>(response);
+}
 // Post Management
 
 export interface Post {
@@ -404,7 +429,12 @@ export interface Post {
   hashtags: string;
   media: string | null;
   platforms: ("instagram" | "facebook")[];
-  status: "draft" | "pending_approval" | "approved" | "declined";
+  status:
+  | "draft"
+  | "pending_approval"
+  | "approved"
+  | "declined"
+  | "published";
   decline_reason: string | null;
   created_at: string;
   updated_at: string;
@@ -483,6 +513,45 @@ export async function getPosts(clientId: number): Promise<Post[]> {
   return handleResponse<Post[]>(response);
 }
 
+export async function getAdminPosts(clientId: number): Promise<Post[]> {
+  const response = await fetch(
+    `${API_URL}/admin/clients/${clientId}/posts/`,
+    {
+      headers: getAuthHeaders(),
+    }
+  );
+
+  return handleResponse<Post[]>(response);
+}
+
+export interface PostActivity {
+  id: number;
+  actor: number | null;
+  actor_name: string;
+  actor_role: string;
+  client: number | null;
+  client_name: string | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  description: string;
+  metadata: Record<string, any>;
+  created_at: string;
+}
+
+export async function getAdminPostActivity(): Promise<{
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: PostActivity[];
+}> {
+  const response = await fetch(
+    `${API_URL}/admin/post-activity/`,
+    { headers: getAuthHeaders() }
+  );
+
+  return handleResponse(response);
+}
 // Create post
 export async function createPost(
   clientId: number,

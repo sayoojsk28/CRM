@@ -396,6 +396,7 @@ class Post(models.Model):
     ("pending_approval", "Pending Approval"),
     ("approved", "Approved"),
     ("declined", "Declined"),
+    ("published", "Published"),
     ]
 
     decline_reason = models.TextField(
